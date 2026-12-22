@@ -141,7 +141,7 @@ struct Library {
             for (int i = 0; i < count; i++) {
                 float a = start + 4 + i * unit;
                 auto state = ui.zone(a, row + 4, unit, h - 8);
-                int val = grades && i ? i + Lumora::MinGrade - 1 : 0;
+                int val = grades && i ? i + Lumora::MinGrade - 1 : i;
                 if (state.click) {
                     selected = val;
                     page = 0;
