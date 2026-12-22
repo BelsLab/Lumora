@@ -1,0 +1,158 @@
+name: Release
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag (for example v0.2.0)
+        required: true
+        type: string
+permissions:
+  contents: read
+env:
+  TAG: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.tag || github.ref_name }}
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            platform: linux-x86_64
+          - os: windows-2022
+            platform: windows-x64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.tag || github.ref }}
+      - name: Verify tag matches CMake version
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^project(Lumora VERSION \([0-9][0-9.]*\) LANGUAGES CXX)$/\1/p' CMakeLists.txt)
+          if [ -z "$version" ]; then
+            echo "Unable to read project version from CMakeLists.txt" >&2
+            exit 1
+          fi
+          if [ "$TAG" != "v$version" ]; then
+            echo "Tag $TAG does not match CMake version v$version" >&2
+            exit 1
+          fi
+      - run: cmake -S . -B Build -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build Build --config Release --parallel 2
+      - run: ctest --test-dir Build -C Release --output-on-failure
+      - run: cmake --install Build --config Release --prefix Dist
+      - name: Verify LICENSE in installation
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f Dist/LICENSE
+          grep -q "MIT License" Dist/LICENSE
+      - name: Package Linux
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p stage/Lumora
+          cp -a Dist/. stage/Lumora/
+          chmod +x stage/Lumora/Lumora
+          tar -C stage -czf "Lumora-${TAG}-linux-x86_64.tar.gz" Lumora
+          tar -tzf "Lumora-${TAG}-linux-x86_64.tar.gz" | grep -qx 'Lumora/LICENSE'
+          tar -tzf "Lumora-${TAG}-linux-x86_64.tar.gz" | grep -qx 'Lumora/Lumora'
+          tar -tzf "Lumora-${TAG}-linux-x86_64.tar.gz" | grep -qx 'Lumora/Resources/Feed.ini'
+      - name: Package Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path stage\Lumora | Out-Null
+          Copy-Item -Path Dist\* -Destination stage\Lumora -Recurse -Force
+          $zipPath = "Lumora-$env:TAG-windows-x64.zip"
+          if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
+          Add-Type -AssemblyName System.IO.Compression
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $root = (Resolve-Path stage\Lumora).Path
+          $zip = [System.IO.Compression.ZipFile]::Open($zipPath, [System.IO.Compression.ZipArchiveMode]::Create)
+          try {
+            Get-ChildItem -Path $root -Recurse -Force | Sort-Object FullName | ForEach-Object {
+              $relative = $_.FullName.Substring($root.Length + 1).Replace('\', '/')
+              if ($_.PSIsContainer) {
+                $null = $zip.CreateEntry("Lumora/$relative/")
+              } else {
+                $entry = [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
+                  $zip, $_.FullName, "Lumora/$relative", [System.IO.Compression.CompressionLevel]::Optimal)
+                if ($null -eq $entry) { throw "Unable to add $relative to the Windows package" }
+              }
+            }
+          } finally {
+            $zip.Dispose()
+          }
+          $zip = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path $zipPath))
+          try {
+            $entries = @($zip.Entries | ForEach-Object { $_.FullName })
+            if ($entries -contains 'Lumora\LICENSE') { throw 'Windows package entries must use forward slashes' }
+            foreach ($required in 'Lumora/LICENSE', 'Lumora/Lumora.exe', 'Lumora/Resources/Feed.ini') {
+              if ($entries -notcontains $required) { throw "$required is missing from the Windows package" }
+            }
+          } finally {
+            $zip.Dispose()
+          }
+      - name: Upload package
+        uses: actions/upload-artifact@v4
+        with:
+          name: package-${{ matrix.platform }}
+          path: Lumora-${{ env.TAG }}-*
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.tag || github.ref }}
+      - uses: actions/download-artifact@v4
+        with:
+          path: assets
+          merge-multiple: true
+      - name: Prepare release assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp LICENSE assets/LICENSE
+          (cd assets && sha256sum Lumora-* > SHA256SUMS.txt)
+          ls -l assets
+      - name: Publish GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          notes="$(mktemp)"
+          cat > "$notes" <<EOF
+          ## Lumora ${TAG}
+
+          Ứng dụng trình chiếu khoa học cho giáo viên lớp 6–12.
+
+          ### Gói phát hành
+          - **Windows x64:** \`Lumora-${TAG}-windows-x64.zip\`
+          - **Linux x86-64:** \`Lumora-${TAG}-linux-x86_64.tar.gz\`
+          - **Giấy phép:** \`LICENSE\` (MIT) và \`Resources/Licenses/\` cho thành phần bên thứ ba.
+          - **Kiểm tra tệp:** \`SHA256SUMS.txt\`
+
+          Giải nén gói, mở \`Lumora/Lumora.exe\` trên Windows hoặc \`Lumora/Lumora\` trên Linux.
+          Trên Linux có thể cần \`chmod +x Lumora\`. Giữ thư mục \`Resources\` cạnh chương trình.
+
+          Mã nguồn và hướng dẫn: https://github.com/BelsLab/Lumora
+          EOF
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" assets/* --clobber
+            gh release edit "$TAG" --title "Lumora ${TAG}" --notes-file "$notes"
+          else
+            gh release create "$TAG" assets/* --title "Lumora ${TAG}" --notes-file "$notes" --verify-tag
+          fi

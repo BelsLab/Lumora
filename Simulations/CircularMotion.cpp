@@ -33,7 +33,7 @@ struct CircularMotion final : Simulation {
         g.Line({}, q, Ink);
         g.Arrow(q, q + Vec3{-sin(t), cos(t), 0} * .65, Green);
         g.Arrow(q, q + Vec3{-cos(t), -sin(t), 0} * .65, Red);
-        g.Caption({-3, 2.1, 0}, Tr("Formula", "v = ωr; a = ω²r"));
+        g.Caption({-3, 2.1, 0}, Tr("Formula", "$v = \\omega r;\\; a = \\omega^2 r$"));
     }
 };
 }

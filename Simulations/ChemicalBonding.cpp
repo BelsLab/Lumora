@@ -37,8 +37,8 @@ struct ChemicalBonding final : Simulation {
                     }
             }
         } else {
-            g.Caption({-1.1, 1, 0}, Tr("Na", "Na⁺"));
-            g.Caption({1.1, 1, 0}, Tr("Cl", "Cl⁻"));
+            g.Caption({-1.1, 1, 0}, Tr("Na", "$Na^+$"));
+            g.Caption({1.1, 1, 0}, Tr("Cl", "$Cl^-$"));
             g.Arrow({-.6, -.9, 0}, {.6, -.9, 0}, Gold);
             if (electrons)
                 for (int i = 0; i < 8; i++) {

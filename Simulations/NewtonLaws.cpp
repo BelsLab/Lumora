@@ -36,7 +36,7 @@ struct NewtonLaws final : Simulation {
         g.Arrow(q, q - Vec3{std::min(f, mu * m * 9.81) / 20, 0, 0}, Red);
         g.Arrow(q, q + Vec3{0, m * .13, 0}, Gold);
         g.Arrow(q, q - Vec3{0, m * .13, 0}, Ink);
-        g.Caption({-3, 1.8, 0}, Tr("Formula", "F hợp = ma; N = mg"));
+        g.Caption({-3, 1.8, 0}, Tr("Formula", "$\\vec{F}_{\\text{hợp}} = m\\vec{a};\\; N = mg$"));
         g.Caption({-3, 1.4, 0}, Tr("Model", "Mô hình ma sát Coulomb, cùng hệ số tĩnh và trượt"));
     }
 };

@@ -39,8 +39,8 @@ struct ReactionKinetics final : Simulation {
         g.Polyline(b, Red);
         double x = -3 + .3 * t;
         g.Line({x, -1.8, 0}, {x, 1.5, 0}, Gold);
-        g.Caption({-2.5, 1.7, 0}, Tr("Model", "A → B; phản ứng bậc nhất"));
-        g.Caption({2, -2.1, 0}, Tr("Time", "Thời gian (s)"));
+        g.Caption({-2.5, 2.1, 0}, Tr("Model", "$A \\to B$; phản ứng bậc nhất"));
+        g.Caption({2, -1.95, 0}, Tr("Time", "Thời gian (s)"));
         g.Caption({-2, 1.35, 0}, Tr("Blue", "Xanh: A; đỏ: B"));
     }
 };

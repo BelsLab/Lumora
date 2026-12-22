@@ -91,9 +91,9 @@ struct MechanicalEnergy final : Simulation {
             g.Caption({x, -1.65, 0}, names[i], colors[i]);
             g.Number({x, 1.75, 0}, vals[i], "J", 1);
         }
-        g.Caption({-3.8, 2.65, 0}, Tr("Energy.Title", "CON LẮC: CHUYỂN HÓA CƠ NĂNG"));
-        g.Caption({-3.8, 2.25, 0}, Tr("Energy.Formula", "E = mgh + mv²/2 = hằng số"));
-        g.Caption({-3.8, -2.45, 0}, Tr("Energy.Note", "Bỏ qua ma sát và lực cản không khí."));
+        g.Caption({-3.8, 2.45, 0}, Tr("Energy.Title", "CON LẮC: CHUYỂN HÓA CƠ NĂNG"));
+        g.Caption({-3.8, 2.05, 0}, Tr("Energy.Formula", "$E = mgh + \\frac{1}{2}mv^2 = \\text{hằng số}$"));
+        g.Caption({-3.8, -2.1, 0}, Tr("Energy.Note", "Bỏ qua ma sát và lực cản không khí."));
     }
 };
 }

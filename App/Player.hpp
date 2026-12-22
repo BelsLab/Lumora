@@ -1,4 +1,5 @@
 #pragma once
+#include "Math.hpp"
 #include "Modules.hpp"
 #include "Widgets.hpp"
 struct Player final : Lumora::Graphics, Lumora::UI {
@@ -200,7 +201,7 @@ struct Player final : Lumora::Graphics, Lumora::UI {
         if (!flat)
             EndMode3D();
         for (auto& n : notes)
-            text(n.label, n.p.x / k, n.p.y / k, 24, n.color, true, .5);
+            MathText::Rich(n.label, n.p.x / k, n.p.y / k, 24, n.color, .5f);
     }
     void frame() {
         if (!IsMouseButtonDown(0))

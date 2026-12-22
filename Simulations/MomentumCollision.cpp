@@ -40,7 +40,7 @@ struct MomentumCollision final : Simulation {
         g.Sphere(r, .4, Red);
         g.Arrow(q, q + Vec3{(t < hit ? v1 : w1()) * .3, 0, 0}, Blue);
         g.Arrow(r, r + Vec3{(t < hit ? v2 : w2()) * .3, 0, 0}, Red);
-        g.Caption({-3, 1.8, 0}, Tr("Formula", "p trước = p sau"));
+        g.Caption({-3, 1.8, 0}, Tr("Formula", "$\\vec{p}_{\\text{trước}} = \\vec{p}_{\\text{sau}}$"));
     }
 };
 }

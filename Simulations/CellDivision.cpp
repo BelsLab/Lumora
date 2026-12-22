@@ -50,8 +50,8 @@ struct CellDivision final : Simulation {
                 }
             }
         }
-        g.Caption({-3, 2.25, 0}, mode ? Tr("ModelM", "Giảm phân: mô hình 2n = 4, hai lần phân bào")
-                                      : Tr("Model", "Nguyên phân: mô hình 2n = 4"));
+        g.Caption({-3, 2, 0}, mode ? Tr("ModelM", "Giảm phân: mô hình $2n = 4$, hai lần phân bào")
+                                   : Tr("Model", "Nguyên phân: mô hình $2n = 4$"));
     }
 };
 }

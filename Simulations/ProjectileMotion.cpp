@@ -107,10 +107,11 @@ struct ProjectileMotion final : Simulation {
         }
         g.Arrow(p, p + horizontal + vertical, Green);
         g.Arrow(p, p + Vec3{0, -.55, 0}, Red);
-        g.Caption({-3.6, 2.65, 0}, Tr("Projectile.Title", "QUỸ ĐẠO PARABOL"), Ink);
-        g.Caption({-3.6, 2.25, 0}, Tr("Projectile.Equation", "x = vx·t; y = h + vy·t − gt²/2"));
-        g.Caption({-3.6, -2.65, 0}, Tr("Projectile.LegendV", "Xanh lá: vận tốc"), Green);
-        g.Caption({.4, -2.65, 0}, Tr("Projectile.LegendG", "Đỏ: gia tốc trọng trường"), Red);
+        g.Caption({-3.6, 2.45, 0}, Tr("Projectile.Title", "QUỸ ĐẠO PARABOL"), Ink);
+        g.Caption({-3.6, 2.05, 0},
+                  Tr("Projectile.Equation", "$x = v_x t;\\; y = h + v_y t - \\frac{1}{2}gt^2$"));
+        g.Caption({1.4, 2.45, 0}, Tr("Projectile.LegendV", "Xanh lá: vận tốc"), Green);
+        g.Caption({1.4, 2.05, 0}, Tr("Projectile.LegendG", "Đỏ: gia tốc trọng trường"), Red);
     }
 };
 }
