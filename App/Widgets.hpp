@@ -186,10 +186,23 @@ inline bool action(float x, float y, float w, float h, Icon id, const string& la
                             : C(0xdceeea),
                state.heat),
          8);
-    float sz = std::min(22.f, h * .53f), cy = y + h / 2 + (state.down && !reduceMotion ? 1 : 0);
-    icon(id, x + (label.empty() ? (w - sz) / 2 : 13), cy - sz / 2, sz, fg);
-    if (!label.empty())
-        fit(label, x + 45, cy, h >= 50 ? 20 : 18, w - 51, fg);
+    float sz = std::min(20.f, h * .53f), cy = y + h / 2 + (state.down && !reduceMotion ? 1 : 0);
+    float font = h >= 50 ? 20 : 18;
+    string caption = label;
+    float available = std::max(0.f, w - 24 - sz - 10);
+    if (!caption.empty() && measure(caption, font) > available) {
+        while (!caption.empty() && measure(caption + "…", font) > available) {
+            int n;
+            GetCodepointPrevious(caption.c_str() + caption.size(), &n);
+            caption.resize(caption.size() - n);
+        }
+        caption = available >= measure("…", font) ? caption + "…" : "";
+    }
+    float total = sz + (caption.empty() ? 0 : 10 + measure(caption, font));
+    float left = x + (w - total) / 2;
+    icon(id, left, cy - sz / 2, sz, fg);
+    if (!caption.empty())
+        text(caption, left + sz + 10, cy, font, fg);
     return state.click;
 }
 inline bool button(float x, float y, float w, Icon id, string label, int style = 0) {

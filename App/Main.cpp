@@ -4,7 +4,7 @@
 #include "Video.hpp"
 #include <iostream>
 #include <rlgl.h>
-enum class Page { Home, News, Update };
+enum class Page { Home, News, Update, About };
 struct App {
     bool wantToggle = false, newStory = false;
     Video video;
@@ -91,9 +91,9 @@ struct App {
             navY = goal + (navY - goal) * expf(-GetFrameTime() * 25);
         rect(11, navY, side - 22, pitch - 6, C(0x225056), 10);
         const string names[] = {tr("Home", "Thư viện"), tr("NewsTitle", "Tin mới"),
-                                tr("UpdateTitle", "Cập nhật")};
-        const Icon symbols[] = {Icon::Grid2x2, Icon::BookOpen, Icon::RotateCcw};
-        for (int i = 0; i < 3; i++) {
+                                tr("UpdateTitle", "Cập nhật"), tr("About", "Giới thiệu")};
+        const Icon symbols[] = {Icon::Grid2x2, Icon::BookOpen, Icon::RotateCcw, Icon::Lightbulb};
+        for (int i = 0; i < 4; i++) {
             float y = head + i * pitch;
             auto s = ui.zone(11, y, side - 22, pitch - 6);
             if (s.click)
@@ -112,7 +112,7 @@ struct App {
             newStory = false;
             Lumora::Write("User/Seen.txt", bulletin.feed.stories.front().date);
         }
-        float ry = head + 3 * pitch + 40;
+        float ry = head + 4 * pitch + 40;
         if (!slim && ry + 71 < H - 186) {
             line(24, ry - 26, side - 24, ry - 26, 1, C(0x32505e));
             text(tr("Recent", "VỪA MỞ"), 26, ry + 4, 15, C(0xa6bdcb));
@@ -168,6 +168,8 @@ struct App {
             if (slim && s.heat > .8f)
                 text(i ? lang : (reduceMotion ? "OFF" : "ON"), 36, y + 40, 13, mint, true, .5);
         }
+        if (!slim)
+            text("Developed by BelsLab", 27, H - 49, 13, C(0xa8bdc9), false);
         text("v" + string(Lumora::Current), slim ? 35 : 27, H - 28, 15, C(0xa8bdc9), false, slim ? .5f : 0);
         float right = x + w;
         float pw = w < 645 ? 46 : 163;
@@ -201,6 +203,21 @@ struct App {
         if (page == Page::Home) {
             if (auto e = library.draw(x, w, head + 8 * (1 - t)))
                 open(*e);
+        } else if (page == Page::About) {
+            float y = head + 8;
+            rect(x, y, w, H - y - 18, WHITE, 14);
+            Brand::mark(x + w / 2, y + 62, .65f, 2);
+            text("Lumora", x + w / 2, y + 125, 32, ink, true, .5);
+            text("Science Made Visible", x + w / 2, y + 155, 18, muted, false, .5);
+            text("v" + string(Lumora::Current) + "  •  MIT", x + w / 2, y + 184, 17, muted, false, .5);
+            line(x + 24, y + 208, x + w - 24, y + 208, 1, border);
+            text(tr("DevelopedBy", "Phát triển bởi"), x + w / 2, y + 234, 16, muted, false, .5);
+            text("BelsLab", x + w / 2, y + 262, 25, ink, true, .5);
+            text("Le Hung Quang Minh", x + w / 2, y + 290, 19, ink, false, .5);
+            if (action(x + (w - 240) / 2, y + 315, 240, 42, Icon::Expand, tr("Source", "Mã nguồn GitHub"), 1))
+                OpenURL("https://github.com/BelsLab/Lumora");
+            if (H > y + 410)
+                text("raylib  •  Lucide  •  Inter  •  FFmpeg", x + w / 2, y + 388, 15, muted, false, .5);
         } else
             bulletin.draw(page == Page::News, x, w, head + 8 * (1 - t));
         if (t < 1)
@@ -338,11 +355,11 @@ static bool splash() {
         float t = float(GetTime() - start);
         if (WindowShouldClose())
             return false;
-        if (t >= 2.0f || GetKeyPressed() || IsMouseButtonPressed(0))
+        if (t >= 3.5f)
             break;
         BeginDrawing();
         ClearBackground(transparent ? BLANK : C(0x0d1d2b));
-        Brand::intro(t);
+        Brand::intro(t / 1.75f);
         EndDrawing();
     }
     return true;
@@ -364,7 +381,7 @@ int main(int argc, char** argv) {
     std::signal(SIGPIPE, SIG_IGN);
 #endif
     settings();
-    bool animate = !reduceMotion && !(argc > 1 && string(argv[1]) == "--no-splash");
+    constexpr bool animate = true;
     SetConfigFlags(FLAG_MSAA_4X_HINT | FLAG_WINDOW_RESIZABLE |
                    (animate ? (FLAG_WINDOW_TRANSPARENT | FLAG_WINDOW_UNDECORATED) : 0));
     InitWindow(animate ? 800 : 1280, animate ? 360 : 720, "Lumora");

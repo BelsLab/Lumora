@@ -8,7 +8,7 @@ Trên Windows, ứng dụng yêu cầu Per-Monitor V2 trước khi tạo cửa s
 
 ## Chuyển động
 
-Ba dải cong được tính theo thời gian, nội suy từ sóng sang đường Bézier tạo chữ L. App bắt đầu với cửa sổ không khung, yêu cầu alpha từng pixel rồi dùng lại cửa sổ để mở thư viện. Nơi không hỗ trợ compositor sẽ thấy nền tối. Có thể bỏ qua hoặc tắt. Tùy chọn giảm chuyển động cũng bỏ hiệu ứng chuyển mục, hover và chuyển động quỹ đạo khi thư viện trống.
+Ba dải cong được tính theo thời gian, nội suy từ sóng sang đường Bézier tạo chữ L. App bắt đầu với cửa sổ không khung, yêu cầu alpha từng pixel rồi dùng lại cửa sổ để mở thư viện. Nơi không hỗ trợ compositor sẽ thấy nền tối. Phần mở đầu luôn chạy 3,5 giây. Tùy chọn giảm chuyển động cũng bỏ hiệu ứng chuyển mục, hover và chuyển động quỹ đạo khi thư viện trống.
 
 ## Tiêu chí thử trên máy thật
 

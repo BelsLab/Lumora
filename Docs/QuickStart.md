@@ -14,5 +14,5 @@ Giải nén cả thư mục vào nơi có quyền ghi. Mở Lumora.exe trên Win
 - Thư viện ban đầu trống. Chỉ chép học liệu tin cậy vào Modules cạnh chương trình. Dùng DLL trên Windows và SO trên Linux. Quay về thư viện, thay bài rồi nhấn F5 hoặc Nạp lại.
 - Nhấn Ctrl cộng, Ctrl trừ hoặc Ctrl và cuộn chuột để đổi tỷ lệ, Ctrl 0 để về 100%. Bấm số phần trăm cũng đưa về mặc định. Có thể chọn 80–200%. Cửa sổ nhỏ có giới hạn hiển thị để các nút vẫn nằm trong khung.
 - Dùng Tab, Shift Tab và Enter cho các nút điều hướng. Nhấn / hoặc gõ tên bài để tìm. Nhấn Esc để bỏ tìm kiếm.
-- Nhấp chuột hoặc bấm phím bất kỳ để bỏ qua phần mở đầu. Tắt Hiệu ứng trong thanh bên để ghi nhớ qua lần mở sau. Tham số --no-splash chỉ bỏ qua lần này.
+- Phần mở đầu luôn chạy 3,5 giây. Tùy chọn Hiệu ứng chỉ áp dụng trong ứng dụng.
 - Tác giả BelsLab (Le Hung Quang Minh).

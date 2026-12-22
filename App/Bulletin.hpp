@@ -67,12 +67,26 @@ struct Bulletin {
                     page = std::min(int(feed.stories.size()) - 1, page + 1);
             }
         } else if (!news) {
-            text("Lumora   " + string(Lumora::Current), a, y + 39, 24, ink);
-            text(tr("Latest", "Bản phát hành") + "    " + feed.latest, a, y + 100, 21, muted);
-            fit(feed.Newer() ? tr("Upgrade", "Có phiên bản mới")
-                             : tr("Same", "Chưa thấy bản mới hơn trong dữ liệu này"),
-                a, y + 151, 23, w - 40, ink);
-            if (action(a, y + 197, 261, 44, Icon::Expand, tr("Release", "Mở trang phát hành"), 1))
+            float top = y + 75;
+            float gap = 12, cell = (w - 44 - gap) / 2;
+            rect(a, top, cell, 76, paper, 10);
+            rect(a + cell + gap, top, cell, 76, paper, 10);
+            text(tr("Current", "Đang sử dụng"), a + 14, top + 20, 15, muted, false);
+            text(string(Lumora::Current), a + 14, top + 49, 25, ink);
+            text(tr("Latest", "Bản phát hành"), a + cell + gap + 14, top + 20, 15, muted, false);
+            text(feed.latest, a + cell + gap + 14, top + 49, 25, ink);
+            text("Lumora", a, y + 39, 25, ink);
+            bool verified = status == "Online" || status == "SaveError";
+            bool fresh = verified && !feed.Newer() && !request.valid();
+            float sy = top + 88;
+            rect(a, sy, w - 44, 58, fresh ? C(0xe3f4ec) : paper, 10);
+            icon(fresh ? Icon::Check : Icon::RotateCcw, a + 14, sy + 18, 22, fresh ? C(0x08734e) : muted);
+            string summary = request.valid() ? tr("Checking", "Đang kiểm tra…")
+                : feed.Newer() ? tr("Upgrade", "Có phiên bản mới")
+                : fresh ? tr("UpToDate", "Bạn đang sử dụng phiên bản mới nhất")
+                : tr("Unverified", "Chưa xác nhận phiên bản trực tuyến");
+            fit(summary, a + 48, sy + 29, 18, w - 106, ink);
+            if (action(a, sy + 70, std::min(260.f, w - 44), 42, Icon::Expand, tr("Release", "Mở trang phát hành")))
                 OpenURL("https://github.com/BelsLab/Lumora/releases");
         }
         string message = status == "Online"      ? "Đã kiểm tra trực tuyến"
