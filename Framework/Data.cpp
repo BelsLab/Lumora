@@ -140,11 +140,4 @@ Feed Feed::Parse(Text data, Text lang) {
     }
     return f;
 }
-void Validate(std::span<const Entry> entries) {
-    std::set<Text> ids;
-    for (auto& e : entries)
-        if (e.id == "General" || e.id.empty() || !ids.insert(e.id).second ||
-            !std::isfinite(e.camera.height) || e.camera.height <= 0)
-            throw std::runtime_error("Invalid simulation registration");
-}
 }

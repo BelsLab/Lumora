@@ -27,6 +27,5 @@ struct Feed {
 Version ParseVersion(Text s);
 String Read(const std::filesystem::path& path, size_t limit = MaxFeed);
 bool Write(const std::filesystem::path& path, Text data);
-void Validate(std::span<const Entry> entries);
 String FetchFeed();
 }

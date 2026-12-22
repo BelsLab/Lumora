@@ -55,7 +55,7 @@ struct Video {
         frames = 0;
     }
     void step(Player& p) {
-        screen(1280, 720);
+        screen(1280, 720, true);
         BeginTextureMode(surface);
         ClearBackground(paper);
         try {

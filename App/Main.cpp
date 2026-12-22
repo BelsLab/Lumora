@@ -1,9 +1,12 @@
+#include "Brand.hpp"
 #include "Bulletin.hpp"
 #include "Library.hpp"
 #include "Video.hpp"
 #include <iostream>
+#include <rlgl.h>
 enum class Page { Home, News, Update };
 struct App {
+    bool wantToggle = false, newStory = false;
     Video video;
     Library library;
     Bulletin bulletin;
@@ -46,40 +49,167 @@ struct App {
             } catch (...) {
             }
         bulletin.load(lang);
+        if (!bulletin.feed.stories.empty()) {
+            newStory = true;
+            try {
+                newStory = Lumora::Read("User/Seen.txt", 50) != bulletin.feed.stories.front().date;
+            } catch (...) {
+            }
+        }
     }
     void toggle() {
         ToggleBorderlessWindowed();
         full = !full;
     }
+    Page previous = Page::Home;
+    double entered = -1;
+    float navY = 0;
+    void save() {
+        Lumora::Write("User/Config.ini", "[General]\nLanguage=" + lang +
+                                             "\nScale=" + std::to_string(zoomPercent) +
+                                             "\nReduceMotion=" + (reduceMotion ? "1" : "0") + "\n");
+    }
+    void adjust(int v) {
+        zoomPercent = std::clamp(v, 80, 200);
+        save();
+    }
     void libraryFrame() {
-        float x = 31;
-        for (int i = 0; i < 3; i++)
-            line(x + i * 10, 57 - i * 5, x + 15 + i * 10, 28 + i * 5, 6,
-                 i == 0   ? mint
-                 : i == 1 ? C(0x8ab6ff)
-                          : WHITE);
-        text("Lumora", 82, 43, 34, WHITE);
-        if (page != Page::Home && button(288, 16, 210, Icon::ArrowLeft, tr("Back", "Thư viện"), 3))
-            page = Page::Home;
-        if (button(W - 624, 16, 132, Icon::BookOpen, "News!", page == Page::News ? 1 : 3))
-            page = page == Page::News ? Page::Home : Page::News;
-        if (button(W - 480, 16, 148, Icon::RotateCcw, "Update", page == Page::Update ? 1 : 3))
-            page = page == Page::Update ? Page::Home : Page::Update;
-        if (bulletin.feed.Newer())
-            disk(W - 336, 20, 7, mint);
-        if (button(W - 320, 16, 96, Icon::Languages, lang, 3) && !languages.empty()) {
-            auto i = std::find(languages.begin(), languages.end(), lang);
-            change(languages[(i - languages.begin() + 1) % languages.size()]);
-            Lumora::Write("User/Config.ini", "[General]\nLanguage=" + lang + "\n");
+        float side = W >= 1080 ? 232 : W >= 875 ? 192 : 72;
+        bool slim = side < 100;
+        float pad = W < 880 ? 18 : 34;
+        float x = side + pad, w = W - x - pad;
+        float head = H < 570 ? 68 : 91;
+        float pitch = H < 560 ? 48 : 57;
+        rect(0, 0, side, H, Slate);
+        Brand::mark(slim ? 35 : 43, head / 2 + 1, .39f, 2);
+        if (!slim)
+            text("Lumora", 79, head / 2, 29, WHITE);
+        float goal = head + pitch * int(page);
+        if (reduceMotion || navY == 0)
+            navY = goal;
+        else
+            navY = goal + (navY - goal) * expf(-GetFrameTime() * 25);
+        rect(11, navY, side - 22, pitch - 6, C(0x225056), 10);
+        const string names[] = {tr("Home", "Thư viện"), tr("NewsTitle", "Tin mới"),
+                                tr("UpdateTitle", "Cập nhật")};
+        const Icon symbols[] = {Icon::Grid2x2, Icon::BookOpen, Icon::RotateCcw};
+        for (int i = 0; i < 3; i++) {
+            float y = head + i * pitch;
+            auto s = ui.zone(11, y, side - 22, pitch - 6);
+            if (s.click)
+                page = Page(i);
+            bool active = page == Page(i);
+            Color fg = active ? mint : blend(C(0xcedce4), WHITE, s.heat);
+            if (!active && s.heat > .02f)
+                rect(11, y, side - 22, pitch - 6, Fade(WHITE, .08f * s.heat), 9);
+            icon(symbols[i], slim ? 25 : 28, y + pitch / 2 - 14, 22, fg);
+            if (!slim)
+                text(names[i], 66, y + pitch / 2 - 3, 19, fg);
+            if ((i == 2 && bulletin.feed.Newer()) || (i == 1 && newStory))
+                disk(side - 24, y + 15, 4, C(0xffbd69));
         }
-        if (page != Page::Home) {
-            bulletin.draw(page == Page::News);
-            return;
+        if (page == Page::News && newStory) {
+            newStory = false;
+            Lumora::Write("User/Seen.txt", bulletin.feed.stories.front().date);
         }
-        if (auto e = library.draw()) {
-            player = std::make_unique<Player>(*e);
-            library.remember(string(e->id));
+        float ry = head + 3 * pitch + 40;
+        if (!slim && ry + 71 < H - 186) {
+            line(24, ry - 26, side - 24, ry - 26, 1, C(0x32505e));
+            text(tr("Recent", "VỪA MỞ"), 26, ry + 4, 15, C(0xa6bdcb));
+            int n = 0;
+            for (auto& id : library.recent) {
+                auto it = std::find_if(library.modules.entries.begin(), library.modules.entries.end(),
+                                       [&](auto& e) { return e.id == id; });
+                if (it == library.modules.entries.end())
+                    continue;
+                float y = ry + 25 + n++ * 43;
+                if (y + 43 > H - 172)
+                    break;
+                auto s = ui.zone(14, y, side - 28, 40);
+                if (s.heat > .01f)
+                    rect(14, y, side - 28, 40, Fade(WHITE, s.heat * .12f), 6);
+                icon(Library::icons[1 + int(it->subject)], 25, y + 11, 18, mint);
+                fit(library.title(*it), 51, y + 20, 17, side - 68, WHITE);
+                if (s.click) {
+                    open(*it);
+                    return;
+                }
+            }
+            if (!n)
+                text(tr("NoRecent", "Chưa có bài gần đây"), 26, ry + 43, 16, C(0xb8cbd5), false);
         }
+        for (int i = 0; i < 2; i++) {
+            float y = H - 152 + 49 * i;
+            auto s = ui.zone(12, y, side - 24, 44);
+            if (s.heat > .02f)
+                rect(12, y, side - 24, 44, Fade(WHITE, s.heat * .12f), 7);
+            icon(i ? Icon::Languages : Icon::Orbit, slim ? 25 : 27, y + 12, 21,
+                 !i && reduceMotion ? mint : WHITE);
+            if (!slim) {
+                string a = i ? (lang == "vi"   ? "Tiếng Việt"
+                                : lang == "en" ? "English"
+                                               : lang)
+                             : tr("Motion", "Hiệu ứng");
+                text(a, 60, y + 22, 17, WHITE, false);
+                if (!i) {
+                    rect(side - 56, y + 13, 34, 18, reduceMotion ? muted : mint, 9);
+                    disk(side - (reduceMotion ? 47 : 31), y + 22, 6, reduceMotion ? WHITE : Slate);
+                } else
+                    icon(Icon::ChevronDown, side - 46, y + 14, 16, WHITE);
+            }
+            if (s.click) {
+                if (i && !languages.empty()) {
+                    auto it = std::find(languages.begin(), languages.end(), lang);
+                    change(languages[(it - languages.begin() + 1) % languages.size()]);
+                } else if (!i)
+                    reduceMotion = !reduceMotion;
+                save();
+            }
+            if (slim && s.heat > .8f)
+                text(i ? lang : (reduceMotion ? "OFF" : "ON"), 36, y + 40, 13, mint, true, .5);
+        }
+        text("v" + string(Lumora::Current), slim ? 35 : 27, H - 28, 15, C(0xa8bdc9), false, slim ? .5f : 0);
+        float right = x + w;
+        float pw = w < 645 ? 46 : 163;
+        if (action(right - pw, head / 2 - 22, pw, 44, full ? Icon::Minimize : Icon::Maximize,
+                   pw < 60 ? ""
+                   : full  ? tr("Small", "Thu nhỏ")
+                           : tr("Present", "Trình chiếu"),
+                   1))
+            wantToggle = true;
+        float z = right - pw - 167;
+        rect(z, head / 2 - 22, 152, 44, WHITE, 9);
+        for (int j = 0; j < 3; j++) {
+            float a = z + (j == 0 ? 0 : j == 1 ? 43 : 109), b = j == 1 ? 66 : 43;
+            auto s = ui.zone(a, head / 2 - 22, b, 44);
+            if (s.heat > .01f)
+                rect(a, head / 2 - 22, b, 44, blend(WHITE, C(0xd7e8e7), s.heat), 7);
+            text(j == 0   ? "−"
+                 : j == 1 ? std::to_string(zoomPercent) + "%"
+                          : "+",
+                 a + b / 2, head / 2, j == 1 ? 17 : 25, ink, true, .5);
+            if (s.click)
+                adjust(j == 1 ? 100 : zoomPercent + (j - 1) * 10);
+        }
+        if (previous != page) {
+            entered = GetTime();
+            previous = page;
+            ui.reset();
+        }
+        float t = reduceMotion ? 1 : Brand::ease(float((GetTime() - entered) / .19));
+        fit(names[int(page)], x, head / 2, 32, z - x - 6, ink);
+        if (page == Page::Home) {
+            if (auto e = library.draw(x, w, head + 8 * (1 - t)))
+                open(*e);
+        } else
+            bulletin.draw(page == Page::News, x, w, head + 8 * (1 - t));
+        if (t < 1)
+            rect(side, head, W - side, H - head, Fade(Light, .5f * (1 - t)));
+    }
+    void open(const Lumora::Entry& e) {
+        player = std::make_unique<Player>(e);
+        library.remember(e.id);
+        ui.reset();
     }
     void lesson() {
         auto& e = player->entry;
@@ -88,32 +218,51 @@ struct App {
             player->render();
             return;
         }
-        if (button(20, 16, 171, Icon::ArrowLeft, tr("Back", "Thư viện"), 3)) {
+        if (action(16, 16, 54, 54, Icon::ArrowLeft, "", 3)) {
             player.reset();
             return;
         }
-        fit(library.title(e), 210, 43, 25, W - 974, WHITE);
-        if (e.animated && (button(W - 754, 16, 109, Icon::StepForward, "MP4", 3) || IsKeyPressed(KEY_E)))
-            video.begin();
-        if (button(W - 635, 16, 92, Icon::Box, player->flat ? "3D" : "2D", 3))
-            player->flat = !player->flat;
-        if (e.animated && (button(W - 532, 16, 156, player->paused ? Icon::Play : Icon::Pause,
-                                  player->paused ? tr("Play", "Chạy") : tr("Pause", "Dừng"), 3) ||
-                           IsKeyPressed(KEY_SPACE)))
-            player->paused = !player->paused;
-        if (button(W - 365, 16, 140, Icon::RotateCcw, tr("Reset", "Đặt lại"), 3) || IsKeyPressed(KEY_R)) {
+        float a = W - 80;
+        if (action(a - 54, 16, 54, 54, Icon::RotateCcw, "", 3) || IsKeyPressed(KEY_R)) {
             player.reset();
             player = std::make_unique<Player>(e);
         }
+        a -= 65;
+        if (action(a - 96, 16, 96, 54, Icon::Box, player->flat ? "3D" : "2D", 3))
+            player->flat = !player->flat;
+        a -= 107;
+        if (e.animated) {
+            if (action(a - 54, 16, 54, 54, player->paused ? Icon::Play : Icon::Pause, "", 3) ||
+                (!ui.keyboard && IsKeyPressed(KEY_SPACE)))
+                player->paused = !player->paused;
+            a -= 65;
+            if (action(a - 103, 16, 103, 54, Icon::StepForward, "MP4", 3) || IsKeyPressed(KEY_E))
+                video.begin();
+            a -= 114;
+        }
+        fit(library.title(e), 86, 43, 22, a - 92, WHITE);
         player->frame();
     }
     void run() {
         while (!WindowShouldClose()) {
-            screen(std::max(1, GetScreenWidth()), std::max(1, GetScreenHeight()));
-            press = IsMouseButtonPressed(0);
-            hover = false;
+            if (IsWindowMinimized()) {
+                WaitTime(.04);
+                continue;
+            }
+            if (controlKey() && !video.pipe) {
+                float wheel = GetMouseWheelMove();
+                if (IsKeyPressed(KEY_EQUAL) || IsKeyPressed(KEY_KP_ADD) || wheel > 0)
+                    adjust(zoomPercent + 10);
+                if (IsKeyPressed(KEY_MINUS) || IsKeyPressed(KEY_KP_SUBTRACT) || wheel < 0)
+                    adjust(zoomPercent - 10);
+                if (IsKeyPressed(KEY_ZERO))
+                    adjust(100);
+            }
+            screen(GetScreenWidth(), GetScreenHeight());
+            ui.begin();
             bulletin.poll(lang);
             if (IsKeyPressed(KEY_ESCAPE)) {
+                ui.reset();
                 if (video.pipe)
                     video.finish(false);
                 else if (full)
@@ -122,21 +271,24 @@ struct App {
                     player.reset();
                 else if (page != Page::Home)
                     page = Page::Home;
-                else if (!library.query.empty())
+                else if (!library.query.empty() || library.typing) {
                     library.query.clear();
-                else
+                    library.typing = false;
+                } else
                     break;
             }
+            if (!player && page == Page::Home && IsKeyPressed(KEY_F5))
+                library.typing = false;
             BeginDrawing();
-            ClearBackground(paper);
-            rect(0, 0, W, 86, navy);
-            bool resize = button(W - 213, 16, 193, full ? Icon::Minimize : Icon::Maximize,
-                                 full ? tr("Small", "Thu nhỏ") : tr("Present", "Trình chiếu"), 2) ||
-                          IsKeyPressed(KEY_F11);
+            ClearBackground(Light);
+            wantToggle = IsKeyPressed(KEY_F11);
             try {
-                if (player)
+                if (player) {
+                    rect(0, 0, W, 86, navy);
+                    if (action(W - 65, 16, 50, 54, full ? Icon::Minimize : Icon::Maximize, "", 2))
+                        wantToggle = true;
                     lesson();
-                else
+                } else
                     libraryFrame();
             } catch (const std::exception& ex) {
                 TraceLog(LOG_ERROR, "%s", ex.what());
@@ -154,61 +306,127 @@ struct App {
                 else
                     video.finish(false);
             }
-            if (resize)
+            if (wantToggle)
                 toggle();
+            if (faces.fonts.size() > 34)
+                faces.clear();
             SetMouseCursor(hover ? MOUSE_CURSOR_POINTING_HAND : MOUSE_CURSOR_DEFAULT);
         }
     }
 };
+static void settings() {
+    for (auto path : {"User/Config.ini", "Resources/Config.ini"})
+        try {
+            auto cfg = Lumora::Ini::Parse(Lumora::Read(path));
+            reduceMotion = cfg.Get("General", "ReduceMotion", "0") == "1";
+            zoomPercent = std::clamp(std::stoi(cfg.Get("General", "Scale", "100")), 80, 200);
+            break;
+        } catch (...) {
+        }
+}
+extern "C" void* glfwGetCurrentContext();
+extern "C" int glfwGetWindowAttrib(void*, int);
+static bool splash() {
+    constexpr int TransparentFramebuffer = 0x0002000A;
+    bool transparent = glfwGetWindowAttrib(glfwGetCurrentContext(), TransparentFramebuffer) != 0;
+    W = 800;
+    H = 360;
+    k = GetScreenWidth() / W;
+    faces.get(68, true);
+    faces.get(18, false);
+    for (double start = GetTime();;) {
+        float t = float(GetTime() - start);
+        if (WindowShouldClose())
+            return false;
+        if (t >= 2.0f || GetKeyPressed() || IsMouseButtonPressed(0))
+            break;
+        BeginDrawing();
+        ClearBackground(transparent ? BLANK : C(0x0d1d2b));
+        Brand::intro(t);
+        EndDrawing();
+    }
+    return true;
+}
 int main(int argc, char** argv) {
+    Lumora::InitDisplay();
+    if (!ChangeDirectory(GetApplicationDirectory()))
+        return 1;
     if (argc == 2 && string(argv[1]) == "--catalog") {
-        Lumora::Validate(Lumora::Catalog());
-        for (auto& e : Lumora::Catalog())
+        Lumora::Modules registry;
+        registry.scan("Modules");
+        for (auto& e : registry.entries)
             std::cout << e.id << " " << e.grade << "\n";
-        return 0;
+        for (auto& s : registry.errors)
+            std::cerr << s << "\n";
+        return registry.errors.empty() ? 0 : 2;
     }
 #ifndef _WIN32
     std::signal(SIGPIPE, SIG_IGN);
 #endif
-    if (!ChangeDirectory(GetApplicationDirectory()))
-        return 1;
-    SetConfigFlags(FLAG_MSAA_4X_HINT | FLAG_WINDOW_RESIZABLE);
-    InitWindow(1280, 720, "Lumora");
+    settings();
+    bool animate = !reduceMotion && !(argc > 1 && string(argv[1]) == "--no-splash");
+    SetConfigFlags(FLAG_MSAA_4X_HINT | FLAG_WINDOW_RESIZABLE |
+                   (animate ? (FLAG_WINDOW_TRANSPARENT | FLAG_WINDOW_UNDECORATED) : 0));
+    InitWindow(animate ? 800 : 1280, animate ? 360 : 720, "Lumora");
     if (!IsWindowReady())
         return 1;
-    SetWindowMinSize(960, 600);
+    if (animate) {
+        auto display = GetCurrentMonitor();
+        float scale = std::min(
+            {GetWindowScaleDPI().x, GetMonitorWidth(display) / 800.f, GetMonitorHeight(display) / 360.f});
+        if (scale > 1.01f) {
+            int w = int(800 * scale), h = int(360 * scale);
+            SetWindowSize(w, h);
+            auto pos = GetMonitorPosition(display);
+            SetWindowPosition(int(pos.x) + (GetMonitorWidth(display) - w) / 2,
+                              int(pos.y) + (GetMonitorHeight(display) - h) / 2);
+        }
+    }
+    Image iconImage = LoadImage("Resources/Lumora.png");
+    if (iconImage.data) {
+        SetWindowIcon(iconImage);
+        UnloadImage(iconImage);
+    }
     SetExitKey(KEY_NULL);
-    std::vector<int> chars;
-    for (int i = 32; i < 127; i++)
-        chars.push_back(i);
-    for (int i = 160; i < 384; i++)
-        chars.push_back(i);
-    for (int i = 0x1ea0; i <= 0x1ef9; i++)
-        chars.push_back(i);
-    for (int i : {0x1a0, 0x1a1, 0x1af, 0x1b0, 0x2022, 0x2026})
-        chars.push_back(i);
-    auto font = [&](const char* path) {
-        auto f = LoadFontEx(path, 54, chars.data(), int(chars.size()));
-        if (f.texture.id != GetFontDefault().texture.id)
-            SetTextureFilter(f.texture, TEXTURE_FILTER_BILINEAR);
-        return f;
-    };
-    regular = font("Resources/Inter_400Regular.ttf");
-    bold = font("Resources/Inter_700Bold.ttf");
-    atlas = LoadTexture("Resources/Atlas.png");
-    SetTextureFilter(atlas, TEXTURE_FILTER_BILINEAR);
     SetTargetFPS(60);
+    rlSetBlendFactorsSeparate(RL_SRC_ALPHA, RL_ONE_MINUS_SRC_ALPHA, RL_ONE, RL_ONE_MINUS_SRC_ALPHA,
+                              RL_FUNC_ADD, RL_FUNC_ADD);
+    rlSetBlendMode(RL_BLEND_CUSTOM_SEPARATE);
     int result = 0;
     try {
-        App app;
-        app.run();
-    } catch (const std::exception& e) {
-        TraceLog(LOG_ERROR, "%s", e.what());
+        if (!animate || splash()) {
+            faces.clear();
+            {
+                if (animate)
+                    ClearWindowState(FLAG_WINDOW_UNDECORATED);
+                int display = GetCurrentMonitor();
+                int w = std::min(1280, GetMonitorWidth(display) - 40),
+                    h = std::min(720, GetMonitorHeight(display) - 90);
+                int targetWidth =
+                    std::min(GetMonitorWidth(display) - 40, int(w * std::max(1.f, GetWindowScaleDPI().x)));
+                int targetHeight =
+                    std::min(GetMonitorHeight(display) - 90, int(h * std::max(1.f, GetWindowScaleDPI().x)));
+                w = targetWidth;
+                h = targetHeight;
+                SetWindowSize(w, h);
+                auto pos = GetMonitorPosition(display);
+                SetWindowPosition(int(pos.x) + (GetMonitorWidth(display) - w) / 2,
+                                  int(pos.y) + (GetMonitorHeight(display) - h) / 2);
+            }
+            SetWindowMinSize(780, 510);
+            atlas = LoadTexture("Resources/Atlas.png");
+            GenTextureMipmaps(&atlas);
+            SetTextureFilter(atlas, TEXTURE_FILTER_TRILINEAR);
+            App app;
+            app.run();
+        }
+    } catch (const std::exception& ex) {
+        TraceLog(LOG_ERROR, "%s", ex.what());
         result = 1;
     }
-    UnloadTexture(atlas);
-    UnloadFont(regular);
-    UnloadFont(bold);
+    if (atlas.id)
+        UnloadTexture(atlas);
+    faces.clear();
     CloseWindow();
     return result;
 }

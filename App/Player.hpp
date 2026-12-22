@@ -1,4 +1,5 @@
 #pragma once
+#include "Modules.hpp"
 #include "Widgets.hpp"
 struct Player final : Lumora::Graphics, Lumora::UI {
     using L = Lumora::Label;
@@ -205,7 +206,8 @@ struct Player final : Lumora::Graphics, Lumora::UI {
         if (!IsMouseButtonDown(0))
             drag.clear();
         if (mouse.y > 86 && mouse.y < H - 112) {
-            zoom = std::clamp(zoom - GetMouseWheelMove() * .1f, .3f, 3.f);
+            if (!controlKey())
+                zoom = std::clamp(zoom - GetMouseWheelMove() * .1f, .3f, 3.f);
             if (IsMouseButtonDown(1)) {
                 auto m = GetMouseDelta();
                 yaw -= m.x * .01f;

@@ -1,4 +1,5 @@
 #include "Data.hpp"
+#include "Modules.hpp"
 #include <iostream>
 #include <stdexcept>
 using namespace Lumora;
@@ -14,8 +15,31 @@ template <class F> void reject(F action) {
     }
     throw std::runtime_error("Accepted invalid input");
 }
-int main() {
-    check(Catalog().empty());
+int main(int argc, char** argv) {
+    check(argc == 2);
+    namespace fs = std::filesystem;
+    fs::path fixture = fs::absolute(argv[1]);
+    auto folder = fixture.parent_path() / "Check";
+    fs::create_directories(folder);
+    auto target = folder / fixture.filename();
+    Modules catalog;
+    fs::copy_file(fixture, target, fs::copy_options::overwrite_existing);
+    for (int i = 0; i < 20; i++) {
+        catalog.scan(folder);
+        check(catalog.entries.size() == 1 && catalog.entries[0].grade == 7 && catalog.entries[0].animated);
+        auto instance = catalog.entries[0].create();
+        instance->Update(.01);
+        reject([&] { instance->Update(-1); });
+    }
+    fs::remove(target);
+    check(Write(target, "invalid"));
+    catalog.scan(folder);
+    check(catalog.entries.empty() && catalog.errors.size() == 1);
+    fs::remove(target);
+    catalog.scan(folder);
+    check(catalog.entries.empty() && catalog.errors.empty());
+    fs::remove(folder);
+
     reject([] { Ini::Parse("[A]\nx=\xf0\x80"); });
     reject([] { Ini::Parse("[A]\nx=\xed\xa0\x80"); });
     check(Ini::Parse("[A]\nx=🔎").Get("A", "x") == "🔎");
@@ -36,9 +60,5 @@ int main() {
     check(Feed::Parse(raw, "fr").stories.at(0).body == vi.stories.at(0).body);
     auto pack = Ini::Parse(Read("Resources/Languages/en.ini"));
     check(pack.Get("General", "UpdateTitle") == "Updates");
-    Entry e{};
-    e.id = "Duplicate";
-    std::array<Entry, 2> entries{e, e};
-    reject([&] { Validate(entries); });
     std::cout << "Core checks passed\n";
 }

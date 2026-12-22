@@ -24,13 +24,18 @@ constexpr Color C(unsigned v) {
 }
 constexpr auto ink = C(0x132943), navy = C(0x10263c), blue = C(0x1159ce), orange = C(0xc44212),
                muted = C(0x425971), border = C(0xc5d3e0), paper = C(0xf8fbfe), mint = C(0x77ead5);
-inline Font regular, bold;
 inline Texture2D atlas;
 inline float W, H, k;
 inline Vector2 mouse;
-inline bool press, hover;
-inline void screen(int w, int h) {
-    k = std::min(w / 1152.f, h / 810.f);
+inline bool press, hover, reduceMotion = false;
+inline int zoomPercent = 100;
+inline float dpi = 1;
+inline bool controlKey() {
+    return IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL);
+}
+inline void screen(int w, int h, bool output = false) {
+    dpi = output ? 1.f : std::max(1.f, GetWindowScaleDPI().x);
+    k = output ? std::min(w / 1152.f, h / 810.f) : std::min({dpi * zoomPercent / 100, w / 612.f, h / 426.f});
     W = w / k;
     H = h / k;
     mouse = {GetMouseX() / k, GetMouseY() / k};
@@ -45,35 +50,150 @@ inline void disk(float x, float y, float r, Color c) {
     DrawCircleV(pt(x, y), r * k, c);
 }
 inline void rect(float x, float y, float w, float h, Color c, float r = 0) {
-    Rectangle a{x * k, y * k, w * k, h * k};
+    if (w <= 0 || h <= 0)
+        return;
+    Rectangle a{roundf(x * k), roundf(y * k), roundf((x + w) * k) - roundf(x * k),
+                roundf((y + h) * k) - roundf(y * k)};
     if (r)
-        DrawRectangleRounded(a, 2 * r / std::min(w, h), 10, c);
+        DrawRectangleRounded(a, 2 * r / std::min(w, h), 12, c);
     else
         DrawRectangleRec(a, c);
 }
-inline void text(string s, float x, float y, float size, Color c, bool heavy = true, float align = 0) {
-    Font f = heavy ? bold : regular;
-    float z = size * k;
+struct Faces {
+    std::vector<int> chars;
+    std::map<int, Font> fonts;
+    Faces() {
+        for (int i = 32; i < 127; i++)
+            chars.push_back(i);
+        for (int i = 160; i < 384; i++)
+            chars.push_back(i);
+        for (int i = 0x1ea0; i <= 0x1ef9; i++)
+            chars.push_back(i);
+        for (int i : {0x1a0, 0x1a1, 0x1af, 0x1b0, 0x2022, 0x2026, 0x2013, 0x2212})
+            chars.push_back(i);
+    }
+    void clear() {
+        for (auto& [_, f] : fonts)
+            if (f.texture.id != GetFontDefault().texture.id)
+                UnloadFont(f);
+        fonts.clear();
+    }
+    Font get(float size, bool heavy) {
+        int px = std::clamp(int(std::lround(size * k)), 12, 132);
+        int key = px * 2 + heavy;
+        if (!fonts.contains(key)) {
+            auto f = LoadFontEx(heavy ? "Resources/Inter_700Bold.ttf" : "Resources/Inter_400Regular.ttf", px,
+                                chars.data(), int(chars.size()));
+            if (!f.texture.id || f.texture.id == GetFontDefault().texture.id)
+                throw std::runtime_error("Missing Inter font");
+            SetTextureFilter(f.texture, TEXTURE_FILTER_POINT);
+            fonts.emplace(key, f);
+        }
+        return fonts.at(key);
+    }
+};
+inline Faces faces;
+inline float measure(const string& s, float size, bool heavy = true) {
+    auto f = faces.get(size, heavy);
+    return MeasureTextEx(f, s.c_str(), float(f.baseSize), 0).x / k;
+}
+inline void text(const string& s, float x, float y, float size, Color c, bool heavy = true, float align = 0) {
+    if (s.empty())
+        return;
+    auto f = faces.get(size, heavy);
+    float z = f.baseSize;
     float left = x * k - align * MeasureTextEx(f, s.c_str(), z, 0).x;
     DrawTextEx(f, s.c_str(), {roundf(left), roundf(y * k - z * .51f)}, z, 0, c);
 }
+inline void fit(string s, float x, float y, float z, float w, Color col) {
+    if (s.empty() || w < 12)
+        return;
+    if (measure(s, z) > w) {
+        while (!s.empty() && measure(s + "…", z) > w) {
+            int n;
+            GetCodepointPrevious(s.c_str() + s.size(), &n);
+            s.resize(s.size() - n);
+        }
+        s += "…";
+    }
+    text(s, x, y, z, col);
+}
 inline void icon(Icon id, float x, float y, float sz, Color c) {
-    DrawIcon(atlas, id, pt(x, y), sz * k, c);
+    DrawIcon(atlas, id, {roundf(x * k), roundf(y * k)}, roundf(sz * k), c);
 }
 inline bool hit(float x, float y, float w, float h) {
     return CheckCollisionPointRec(mouse, {x, y, w, h});
 }
-inline bool button(float x, float y, float w, Icon id, string label, int style = 0) {
-    bool on = hit(x, y, w, 54);
-    hover |= on;
-    Color fg = style == 1 ? WHITE : style == 2 ? navy : style == 3 ? WHITE : ink;
-    Color bg = style == 1 ? blue : style == 2 ? mint : style == 3 ? C(0x25435e) : WHITE;
+inline Color blend(Color a, Color b, float t) {
+    auto channel = [&](int x, int y) {
+        return static_cast<unsigned char>(std::clamp(x + (y - x) * t, 0.f, 255.f));
+    };
+    return {channel(a.r, b.r), channel(a.g, b.g), channel(a.b, b.b), channel(a.a, b.a)};
+}
+struct Interaction {
+    int slot = 0, previous = 0, focus = -1;
+    bool keyboard = false, accepted = false;
+    std::vector<float> heat;
+    void reset() {
+        focus = -1;
+        keyboard = false;
+        heat.clear();
+    }
+    void begin() {
+        previous = slot;
+        slot = 0;
+        accepted = false;
+        hover = false;
+        press = IsMouseButtonPressed(0);
+        if (press)
+            keyboard = false;
+        if (IsKeyPressed(KEY_TAB) && previous > 0) {
+            int dir = IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT) ? -1 : 1;
+            focus = keyboard ? (focus + dir + previous) % previous : (dir < 0 ? previous - 1 : 0);
+            keyboard = true;
+        }
+    }
+    struct State {
+        float heat;
+        bool click, focused, down;
+    };
+    State zone(float x, float y, float w, float h) {
+        int i = slot++;
+        if (i >= int(heat.size()))
+            heat.resize(i + 1);
+        bool hot = hit(x, y, w, h), focused = keyboard && i == focus;
+        hover |= hot;
+        float target = (hot || focused) ? 1.f : 0.f;
+        heat[i] = reduceMotion ? target : target + (heat[i] - target) * expf(-GetFrameTime() * 23);
+        bool clicked = !accepted && ((hot && press) || (focused && IsKeyPressed(KEY_ENTER)));
+        accepted |= clicked;
+        if (focused)
+            rect(x - 3, y - 3, w + 6, h + 6, C(0x3892ed), 10);
+        return {heat[i], clicked, focused, hot && IsMouseButtonDown(0)};
+    }
+};
+inline Interaction ui;
+inline bool action(float x, float y, float w, float h, Icon id, const string& label, int style = 0) {
+    auto state = ui.zone(x, y, w, h);
+    Color fg = style == 1 || style == 3 ? WHITE : ink;
+    Color bg = style == 1 ? C(0x0b635d) : style == 2 ? mint : style == 3 ? C(0x24435c) : WHITE;
     if (style == 0)
-        rect(x - 1, y - 1, w + 2, 56, border, 10);
-    rect(x, y, w, 54, on ? ColorBrightness(bg, style == 3 ? .12f : -.08f) : bg, 9);
-    icon(id, x + 14, y + 14, 26, fg);
-    text(label, x + 50, y + 27, 21, fg);
-    return on && press;
+        rect(x - 1, y - 1, w + 2, h + 2, border, 9);
+    rect(x, y, w, h,
+         blend(bg,
+               style == 3   ? C(0x365e76)
+               : style == 1 ? C(0x054840)
+                            : C(0xdceeea),
+               state.heat),
+         8);
+    float sz = std::min(22.f, h * .53f), cy = y + h / 2 + (state.down && !reduceMotion ? 1 : 0);
+    icon(id, x + (label.empty() ? (w - sz) / 2 : 13), cy - sz / 2, sz, fg);
+    if (!label.empty())
+        fit(label, x + 45, cy, h >= 50 ? 20 : 18, w - 51, fg);
+    return state.click;
+}
+inline bool button(float x, float y, float w, Icon id, string label, int style = 0) {
+    return action(x, y, w, 54, id, label, style);
 }
 inline string fold(string str) {
     string out;
@@ -97,9 +217,6 @@ inline string fold(string str) {
     }
     return out;
 }
-inline void fit(string s, float x, float y, float z, float w, Color col) {
-    text(s, x, y, std::min(z, z * w / MeasureTextEx(bold, s.c_str(), z, 0).x), col);
-}
 namespace fs = std::filesystem;
 inline Lumora::Ini language;
 inline string tr(string key, string fallback) {
@@ -113,7 +230,7 @@ inline void wrap(string msg, float x, float y, float w, float size, int rows) {
         GetCodepointNext(msg.c_str() + i, &bytes);
         string next = msg.substr(i, bytes);
         i += bytes;
-        if (MeasureTextEx(regular, (part + next).c_str(), size, 0).x > w) {
+        if (measure(part + next, size, false) > w) {
             size_t cut = part.find_last_of(' ');
             if (cut == string::npos)
                 cut = part.size();

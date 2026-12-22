@@ -21,5 +21,23 @@ RegisterSimulation(LessonName, Physics, 7, "Tên bài");
 - Dùng Line, Arrow, Sphere, Box, Cylinder, Triangle, Polyline để dựng hình. Caption và Number hiển thị chữ sau hình. Khung nhìn 3D dùng các primitive màu phẳng. Các hình chiếu suy biến khi nhìn trùng trục cần bài tự xử lý.
 - Slider, Button, Choice, Toggle, Readout dùng thứ tự gọi để bố trí từng nhóm ba mục. DragXY nhận điểm trên mặt phẳng z cố định, giới hạn low và high. Mỗi control cần khóa ổn định, duy nhất và khác rỗng. Tránh cập nhật trạng thái trong khi đọc nhãn.
 - Tr("Mass","Khối lượng") tra khóa Mass trong section mang ID bài của Resources/Languages/en.ini khi chọn tiếng Anh. Name là tên bài. Thiếu khóa sẽ dùng chữ nhúng. Tên file ngôn ngữ chỉ dùng chữ ASCII và dấu gạch nối, tối đa năm ký tự. Phông mặc định ưu tiên tiếng Việt và tiếng Anh.
-- Registry chỉ lưu metadata và factory. Chỉ bài đang mở có instance. Reset hoặc thoát bài hủy instance. Đặt buffer lớn trong container RAII có giới hạn. Giới hạn sizeof mỗi kiểu là 1 MiB, không tính cấp phát gián tiếp. Không giữ tham chiếu UI, Graphics hay view tới bộ nhớ đã hết hạn. Không dùng tài nguyên có vòng đời tĩnh trong bài.
-- Các bài chạy cùng process. Chỉ build mã đã review. Không có sandbox cho bài, không quét DLL và không chạy mã từ feed. Việc thêm file cần build lại. Ngôn ngữ và tin tức là dữ liệu có thể thay độc lập.
+- Giới hạn sizeof trực tiếp là 1 MiB cho mỗi bài. Bộ nhớ cấp phát gián tiếp không được tính. Không giữ tham chiếu tới UI, Graphics, các view hay callback sau khi hàm trả về.
+
+## Build và cập nhật riêng
+
+Tên file và tên struct bắt buộc khớp, ví dụ LessonName.cpp và LessonName. Chạy từ thư mục dự án sau khi thêm file.
+
+```sh
+cmake -S . -B Build -DCMAKE_BUILD_TYPE=Release
+cmake --build Build --config Release --target Lesson_LessonName
+```
+
+Kết quả ở Build/Run/Release/Modules. CMake tạo LessonName.dll trên Windows x64 và LessonName.so trên Linux x86-64. Module tự chứa logic bài, không liên kết raylib. Dùng cùng bản header Lumora.hpp và cùng nền tảng với ứng dụng. Đóng bài về Thư viện, thay file, nhấn F5. Khi xóa bài, xóa cả file đã biên dịch trong Modules. Dùng thư mục đích sạch khi phát hành.
+
+## ABI v1
+
+RegisterSimulation xuất hàm C LumoraModuleV1. Giao diện truyền dữ liệu theo từng lệnh, gồm con số, con trỏ có độ dài và callback đồng bộ. Kiểu chuỗi STL, vtable và bộ cấp phát riêng của thư viện chỉ được dùng trong cùng phía. Mỗi thư viện tự tạo và hủy instance. Mã lỗi được chuyển về host nếu có ngoại lệ C++ trong callback. Khi thay đổi layout hoặc ý nghĩa lệnh, tăng ABI và đổi tên symbol.
+
+Khi mở ứng dụng hoặc nhấn F5, host nạp tạm mỗi thư viện để đọc mô tả, sao chép dữ liệu rồi đóng handle. Khi chọn bài, host nạp lại thư viện, giữ handle đến khi hủy instance. Trên Windows cần trở về Thư viện trước khi ghi đè DLL. Trên Linux không ghi đè inode đang sử dụng. Thay file bằng đổi tên sau khi đóng bài.
+
+Đây là mã native chạy trong process. Việc quét thư viện có thể chạy mã khởi tạo trước khi kiểm tra phiên bản. Chỉ dùng module tin cậy. Không có môi trường cô lập, xác minh chữ ký hay cơ chế tự tải module. Thư viện sai định dạng thông thường được bỏ qua, nhưng lỗi bộ nhớ trong module có thể làm ứng dụng dừng.

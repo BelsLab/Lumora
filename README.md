@@ -1,6 +1,8 @@
 # Lumora
 
-Ứng dụng trình chiếu khoa học cho giáo viên lớp 6–10. Bản 0.1.0 cung cấp thư viện, trình diễn 2D và 3D, bản dịch và kênh cập nhật. Thư mục bài học ban đầu trống.
+BelsLab (Le Hung Quang Minh)
+
+Ứng dụng trình chiếu khoa học cho giáo viên lớp 6–10. Bản 0.2.0 cung cấp thư viện, trình diễn 2D và 3D, bản dịch và kênh cập nhật. Thư mục bài học ban đầu trống.
 
 ![Thư viện Lumora](Docs/Library.png)
 
@@ -19,11 +21,11 @@ Dùng Visual Studio 2022 x64, MinGW-w64 hoặc GCC trên Linux. Chạy từ Dist
 
 ## Thêm một bài
 
-Tạo một file PascalCase trong Simulations và build lại. Tên struct trùng tên file là ID lưu lịch sử và tra bản dịch. Xem [hợp đồng API](Docs/Framework.md) và [header](Framework/Lumora.hpp). Chạy Lumora --catalog để xem registry mà không mở cửa sổ.
+Tạo một file PascalCase trong Simulations. Mỗi file tạo một DLL hoặc SO riêng. Chép vào Modules và nhấn F5 trong Thư viện. Xem [hợp đồng API](Docs/Framework.md), [header](Framework/Lumora.hpp) và [thiết kế giao diện](Docs/Interface.md). Lệnh Lumora --catalog kiểm tra nạp module mà không mở giao diện.
 
 ## Bản tin và phát hành
 
-Chỉnh [Feed.ini](Resources/Feed.ini) trên nhánh main của BelsLab/Lumora. Mỗi ngày dùng một mục News.YYYY-MM-DD với Title.vi, Body.vi và bản dịch tùy chọn. Dùng phiên bản ba số như 0.1.0. Nội dung là văn bản thuần. Giới hạn 64 KiB, 32 tin, mỗi tiêu đề 180 byte và nội dung 550 byte UTF-8. Giữ tin ngắn để dễ đọc trên máy chiếu.
+Chỉnh [Feed.ini](Resources/Feed.ini) trên nhánh main của BelsLab/Lumora. Mỗi ngày dùng một mục News.YYYY-MM-DD với Title.vi, Body.vi và bản dịch tùy chọn. Dùng phiên bản ba số như 0.2.0. Nội dung là văn bản thuần. Giới hạn 64 KiB, 32 tin, mỗi tiêu đề 180 byte và nội dung 550 byte UTF-8. Giữ tin ngắn để dễ đọc trên máy chiếu.
 
 1. Cập nhật phiên bản trong CMakeLists.txt và kiểm tra hai gói portable.
 2. Tạo GitHub Release với tag vX.Y.Z, đính kèm các gói đã kiểm tra.

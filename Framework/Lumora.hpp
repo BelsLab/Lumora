@@ -72,39 +72,225 @@ struct Simulation {
     virtual void Update(double) {}
     virtual void Draw(Graphics&) const = 0;
 };
-struct Entry {
-    Text id;
-    Subject subject;
-    int grade;
-    Label title;
-    Camera camera;
-    bool animated;
-    std::unique_ptr<Simulation> (*create)();
+namespace ABI {
+inline constexpr unsigned Version = 1;
+enum class Op : unsigned {
+    Line,
+    Arrow,
+    Sphere,
+    Box,
+    Cylinder,
+    Triangle,
+    Polyline,
+    Caption,
+    Number,
+    Slider,
+    Toggle,
+    Button,
+    Choice,
+    Readout,
+    Drag
 };
-namespace Detail {
-inline auto& Entries() {
-    static std::vector<Entry> list;
-    return list;
+struct Slice {
+    const char* p;
+    size_t n;
+};
+struct Name {
+    Slice key, value;
+};
+inline Slice slice(Text s) {
+    return {s.data(), s.size()};
 }
-template <class T, int Grade> bool Add(Text id, Subject subject, Text title) {
-    static_assert(Grade >= 6 && Grade <= 10);
-    static_assert(std::derived_from<T, Simulation> && std::default_initializable<T>);
-    static_assert(sizeof(T) <= 1024 * 1024, "State exceeds 1 MiB");
+inline Name name(Label l) {
+    return {slice(l.key), slice(l.fallback)};
+}
+struct Call {
+    Op op;
+    Vec3 a{}, b{}, c{};
+    Color tint{};
+    double x{}, y{}, z{}, step{};
+    int index{};
+    Name label{};
+    Slice unit{};
+    const Vec3* points = nullptr;
+    const Name* names = nullptr;
+    size_t count{};
+};
+using Invoke = int (*)(void*, Call*) noexcept;
+struct Bridge final : Graphics, UI {
+    void* host;
+    Invoke invoke;
+    Bridge(void* h, Invoke f) : host(h), invoke(f) {}
+    bool send(Call& q) {
+        int r = invoke(host, &q);
+        if (r < 0)
+            throw r;
+        return r != 0;
+    }
+    void Line(Vec3 a, Vec3 b, Color t, double d) override {
+        Call q{Op::Line, a, b, {}, t, d};
+        send(q);
+    }
+    void Arrow(Vec3 a, Vec3 b, Color t) override {
+        Call q{Op::Arrow, a, b, {}, t};
+        send(q);
+    }
+    void Sphere(Vec3 a, double r, Color t) override {
+        Call q{Op::Sphere, a, {}, {}, t, r};
+        send(q);
+    }
+    void Box(Vec3 a, Vec3 b, Color t) override {
+        Call q{Op::Box, a, b, {}, t};
+        send(q);
+    }
+    void Cylinder(Vec3 a, Vec3 b, double r, Color t) override {
+        Call q{Op::Cylinder, a, b, {}, t, r};
+        send(q);
+    }
+    void Triangle(Vec3 a, Vec3 b, Vec3 c, Color t) override {
+        Call q{Op::Triangle, a, b, c, t};
+        send(q);
+    }
+    void Polyline(std::span<const Vec3> p, Color t, double d) override {
+        Call q{Op::Polyline, {}, {}, {}, t, d};
+        q.points = p.data();
+        q.count = p.size();
+        send(q);
+    }
+    void Caption(Vec3 p, Label l, Color t) override {
+        Call q{Op::Caption, p, {}, {}, t};
+        q.label = name(l);
+        send(q);
+    }
+    void Number(Vec3 p, double x, Text u, int n) override {
+        Call q{Op::Number, p};
+        q.x = x;
+        q.unit = slice(u);
+        q.index = n;
+        send(q);
+    }
+    bool Slider(Label l, double& x, double lo, double hi, double step) override {
+        Call q{Op::Slider};
+        q.label = name(l);
+        q.x = x;
+        q.y = lo;
+        q.z = hi;
+        q.step = step;
+        bool r = send(q);
+        x = q.x;
+        return r;
+    }
+    bool Toggle(Label l, bool& v) override {
+        Call q{Op::Toggle};
+        q.label = name(l);
+        q.index = v;
+        bool r = send(q);
+        v = q.index != 0;
+        return r;
+    }
+    bool Button(Label l) override {
+        Call q{Op::Button};
+        q.label = name(l);
+        return send(q);
+    }
+    bool Choice(Label l, int& v, std::span<const Label> opts) override {
+        std::vector<Name> names;
+        names.reserve(opts.size());
+        for (auto a : opts)
+            names.push_back(name(a));
+        Call q{Op::Choice};
+        q.label = name(l);
+        q.index = v;
+        q.names = names.data();
+        q.count = names.size();
+        bool r = send(q);
+        v = q.index;
+        return r;
+    }
+    void Readout(Label l, double x, Text u, int n) override {
+        Call q{Op::Readout};
+        q.label = name(l);
+        q.x = x;
+        q.unit = slice(u);
+        q.index = n;
+        send(q);
+    }
+    bool DragXY(Text id, Vec3& a, Vec3 b, Vec3 c) override {
+        Call q{Op::Drag, a, b, c};
+        q.unit = slice(id);
+        bool r = send(q);
+        a = q.a;
+        return r;
+    }
+};
+struct Descriptor {
+    unsigned version, size;
+    const char* id;
+    const char* title;
+    int subject, grade, orbit, animated;
+    Vec3 target;
+    double height;
+    void* (*create)() noexcept;
+    void (*destroy)(void*) noexcept;
+    int (*run)(void*, unsigned, double, void*, Invoke) noexcept;
+};
+template <class S, int Grade> Descriptor describe(const char* id, Subject subject, const char* title) {
+    static_assert(Grade >= 6 && Grade <= 10 && sizeof(S) <= 1024 * 1024);
+    static_assert(std::derived_from<S, Simulation> && std::default_initializable<S>);
     Camera camera{};
-    if constexpr (requires { T::camera; })
-        camera = T::camera;
-    constexpr bool animated = !std::is_same_v<decltype(&T::Update), decltype(&Simulation::Update)>;
-    Entries().push_back({id, subject, Grade, Tr("Name", title), camera, animated,
-                         []() -> std::unique_ptr<Simulation> { return std::make_unique<T>(); }});
-    return true;
+    if constexpr (requires { S::camera; })
+        camera = S::camera;
+    return {Version,
+            sizeof(Descriptor),
+            id,
+            title,
+            int(subject),
+            Grade,
+            camera.view == View::Orbit,
+            !std::is_same_v<decltype(&S::Update), decltype(&Simulation::Update)>,
+            camera.target,
+            camera.height,
+            []() noexcept -> void* {
+                try {
+                    return new S();
+                } catch (...) {
+                    return nullptr;
+                }
+            },
+            [](void* p) noexcept { delete static_cast<S*>(p); },
+            [](void* p, unsigned op, double dt, void* host, Invoke f) noexcept -> int {
+                try {
+                    auto& s = *static_cast<S*>(p);
+                    Bridge b(host, f);
+                    switch (op) {
+                    case 0:
+                        s.Controls(b);
+                        break;
+                    case 1:
+                        s.Update(dt);
+                        break;
+                    case 2:
+                        s.Draw(b);
+                        break;
+                    default:
+                        return -1;
+                    }
+                    return 0;
+                } catch (...) {
+                    return -1;
+                }
+            }};
 }
 }
-inline std::span<const Entry> Catalog() {
-    return Detail::Entries();
 }
-}
+#ifdef _WIN32
+#define LUMORA_EXPORT __declspec(dllexport)
+#else
+#define LUMORA_EXPORT __attribute__((visibility("default")))
+#endif
 #define RegisterSimulation(Type, SubjectName, Grade, Title)                                                  \
-    namespace {                                                                                              \
-    [[maybe_unused]] const bool registered =                                                                 \
-        ::Lumora::Detail::Add<Type, Grade>(#Type, ::Lumora::Subject::SubjectName, Title);                    \
+    extern "C" LUMORA_EXPORT const ::Lumora::ABI::Descriptor* LumoraModuleV1() noexcept {                    \
+        static const auto desc =                                                                             \
+            ::Lumora::ABI::describe<Type, Grade>(#Type, ::Lumora::Subject::SubjectName, Title);              \
+        return &desc;                                                                                        \
     }
