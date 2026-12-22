@@ -59,10 +59,15 @@ jobs:
           mkdir -p stage/Lumora
           cp -a Dist/. stage/Lumora/
           chmod +x stage/Lumora/Lumora
-          tar -C stage -czf "Lumora-${TAG}-linux-x86_64.tar.gz" Lumora
-          tar -tzf "Lumora-${TAG}-linux-x86_64.tar.gz" | grep -qx 'Lumora/LICENSE'
-          tar -tzf "Lumora-${TAG}-linux-x86_64.tar.gz" | grep -qx 'Lumora/Lumora'
-          tar -tzf "Lumora-${TAG}-linux-x86_64.tar.gz" | grep -qx 'Lumora/Resources/Feed.ini'
+          archive="Lumora-${TAG}-linux-x86_64.tar.gz"
+          tar -C stage -czf "$archive" Lumora
+          tar -tzf "$archive" > listing.txt
+          for path in Lumora/LICENSE Lumora/Lumora Lumora/Resources/Feed.ini; do
+            if ! grep -qx "$path" listing.txt; then
+              echo "Missing $path in Linux package" >&2
+              exit 1
+            fi
+          done
       - name: Package Windows
         if: runner.os == 'Windows'
         shell: pwsh
