@@ -26,7 +26,7 @@ int main(int argc, char** argv) {
     fs::copy_file(fixture, target, fs::copy_options::overwrite_existing);
     for (int i = 0; i < 20; i++) {
         catalog.scan(folder);
-        check(catalog.entries.size() == 1 && catalog.entries[0].grade == 7 && catalog.entries[0].animated);
+        check(catalog.entries.size() == 1 && catalog.entries[0].grade == 12 && catalog.entries[0].animated);
         auto instance = catalog.entries[0].create();
         instance->Update(.01);
         reject([&] { instance->Update(-1); });

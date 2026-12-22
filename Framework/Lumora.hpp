@@ -61,6 +61,7 @@ class UI {
 };
 enum class Subject { Physics, Chemistry, Biology };
 enum class View { Flat, Orbit };
+inline constexpr int MinGrade = 6, MaxGrade = 12;
 struct Camera {
     View view = View::Flat;
     Vec3 target{};
@@ -235,7 +236,7 @@ struct Descriptor {
     int (*run)(void*, unsigned, double, void*, Invoke) noexcept;
 };
 template <class S, int Grade> Descriptor describe(const char* id, Subject subject, const char* title) {
-    static_assert(Grade >= 6 && Grade <= 10 && sizeof(S) <= 1024 * 1024);
+    static_assert(Grade >= MinGrade && Grade <= MaxGrade && sizeof(S) <= 1024 * 1024);
     static_assert(std::derived_from<S, Simulation> && std::default_initializable<S>);
     Camera camera{};
     if constexpr (requires { S::camera; })

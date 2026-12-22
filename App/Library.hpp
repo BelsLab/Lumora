@@ -141,7 +141,7 @@ struct Library {
             for (int i = 0; i < count; i++) {
                 float a = start + 4 + i * unit;
                 auto state = ui.zone(a, row + 4, unit, h - 8);
-                int val = grades && i ? i + 5 : i;
+                int val = grades && i ? i + Lumora::MinGrade - 1 : 0;
                 if (state.click) {
                     selected = val;
                     page = 0;
@@ -161,7 +161,7 @@ struct Library {
                 text(label, center + (symbol ? 11 : 0), row + h / 2, z, active ? WHITE : ink, true, .5);
             }
         };
-        group(x, gw, y, 6, grade, true);
+        group(x, gw, y, Lumora::MaxGrade - Lumora::MinGrade + 2, grade, true);
         group(split ? x : x + gw + 18, split ? w : w - gw - 18, split ? y + h + gap : y, 4, subject, false);
         float start = y + h + (split ? h + gap : 0) + gap;
         bool bad = !modules.errors.empty();

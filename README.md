@@ -2,7 +2,7 @@
 
 BelsLab (Le Hung Quang Minh)
 
-Ứng dụng trình chiếu khoa học cho giáo viên lớp 6–10. Bản 0.2.0 cung cấp thư viện, trình diễn 2D và 3D, bản dịch và kênh cập nhật. Thư mục bài học ban đầu trống.
+Ứng dụng trình chiếu khoa học cho giáo viên lớp 6–12. Bản 0.2.0 cung cấp thư viện, trình diễn 2D và 3D, bản dịch và kênh cập nhật. Thư mục bài học ban đầu trống.
 
 ![Thư viện Lumora](Docs/Library.png)
 

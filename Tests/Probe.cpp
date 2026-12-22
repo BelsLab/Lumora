@@ -9,4 +9,4 @@ struct Probe final : Simulation {
     void Draw(Graphics&) const override {}
 };
 }
-RegisterSimulation(Probe, Physics, 7, "Probe");
+RegisterSimulation(Probe, Physics, 12, "Probe");

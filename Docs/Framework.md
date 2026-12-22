@@ -14,7 +14,7 @@ struct LessonName final : Simulation {
 RegisterSimulation(LessonName, Physics, 7, "Tên bài");
 ```
 
-- Subject nhận Physics, Chemistry hoặc Biology. Lớp từ 6 đến 10. ID General dành cho giao diện. Mỗi file đăng ký đúng một lần.
+- Subject nhận Physics, Chemistry hoặc Biology. Lớp từ 6 đến 12. ID General dành cho giao diện. Mỗi file đăng ký đúng một lần.
 - Chỉ Draw bắt buộc. Khai báo Controls(UI&) để sửa tham số. Update(double dt) dành cho chuyển động, dt bằng 1/120 giây, tối đa 8 bước mỗi khung hình thông thường. Bỏ phần thời gian vượt ngưỡng khi máy chậm.
 - Thứ tự mỗi frame là Controls, Update nếu cần rồi Draw. Controls vẫn hoạt động khi tạm dừng. Khi xuất MP4, chỉ Draw và Update chạy. Đặt logic thời gian trong Update. Giữ Draw chỉ đọc.
 - Khai báo static constexpr Camera camera{View::Orbit, {0,0,0}, 6} để mở ở chế độ 3D. Mặc định Flat với chiều cao 6 đơn vị. Cả hai dùng chiếu trực giao. Flat nhìn dọc trục Z, ẩn độ sâu. X sang phải, Y lên trên. Để chừa hai thanh công cụ, đặt nội dung chính trong khoảng 70% chiều cao giữa vùng nhìn.

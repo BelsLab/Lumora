@@ -46,8 +46,9 @@ struct Handle {
             !d->create || !d->destroy || !d->run)
             throw std::runtime_error("ABI");
         if (file.stem() != d->id || Text(d->id) == "General" || !*d->title || d->subject < 0 ||
-            d->subject > 2 || d->grade < 6 || d->grade > 10 || !std::isfinite(d->height) || d->height <= 0 ||
-            !std::isfinite(d->target.x) || !std::isfinite(d->target.y) || !std::isfinite(d->target.z))
+            d->subject > 2 || d->grade < MinGrade || d->grade > MaxGrade || !std::isfinite(d->height) ||
+            d->height <= 0 || !std::isfinite(d->target.x) || !std::isfinite(d->target.y) ||
+            !std::isfinite(d->target.z))
             throw std::runtime_error("metadata");
         return *d;
     }
