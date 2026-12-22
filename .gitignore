@@ -1,0 +1,9 @@
+/Build*/
+/Dist*/
+/User/
+*.user
+*.mp4
+*.exe
+.vs/
+.idea/
+.DS_Store

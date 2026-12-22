@@ -1,0 +1,24 @@
+name: Build
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S . -B Build -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build Build --config Release --parallel 2
+      - run: ctest --test-dir Build -C Release --output-on-failure
+      - run: cmake --install Build --config Release --prefix Dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Lumora-${{ matrix.os }}
+          path: Dist/
