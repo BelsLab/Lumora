@@ -1,6 +1,7 @@
 #include "Brand.hpp"
 #include "Bulletin.hpp"
 #include "Library.hpp"
+#include "TextInput.hpp"
 #include "Video.hpp"
 #include <iostream>
 #include <rlgl.h>
@@ -10,6 +11,7 @@ struct App {
     Video video;
     Library library;
     Bulletin bulletin;
+    Texture2D qr{};
     std::unique_ptr<Player> player;
     Page page = Page::Home;
     std::vector<string> languages;
@@ -56,6 +58,15 @@ struct App {
             } catch (...) {
             }
         }
+        qr = LoadTexture("Resources/mbv_qr_841.png");
+        if (qr.id) {
+            GenTextureMipmaps(&qr);
+            SetTextureFilter(qr, TEXTURE_FILTER_TRILINEAR);
+        }
+    }
+    ~App() {
+        if (qr.id)
+            UnloadTexture(qr);
     }
     void toggle() {
         ToggleBorderlessWindowed();
@@ -204,24 +215,92 @@ struct App {
             if (auto e = library.draw(x, w, head + 8 * (1 - t)))
                 open(*e);
         } else if (page == Page::About) {
-            float y = head + 8;
-            rect(x, y, w, H - y - 18, WHITE, 14);
-            Brand::mark(x + w / 2, y + 62, .65f, 2);
-            text("Lumora", x + w / 2, y + 125, 32, ink, true, .5);
-            text("Science Made Visible", x + w / 2, y + 155, 18, muted, false, .5);
-            text("v" + string(Lumora::Current) + "  •  MIT", x + w / 2, y + 184, 17, muted, false, .5);
-            line(x + 24, y + 208, x + w - 24, y + 208, 1, border);
-            text(tr("DevelopedBy", "Phát triển bởi"), x + w / 2, y + 234, 16, muted, false, .5);
-            text("BelsLab", x + w / 2, y + 262, 25, ink, true, .5);
-            text("Le Hung Quang Minh", x + w / 2, y + 290, 19, ink, false, .5);
-            if (action(x + (w - 240) / 2, y + 315, 240, 42, Icon::Expand, tr("Source", "Mã nguồn GitHub"), 1))
-                OpenURL("https://github.com/BelsLab/Lumora");
-            if (H > y + 410)
-                text("raylib  •  Lucide  •  Inter  •  FFmpeg", x + w / 2, y + 388, 15, muted, false, .5);
+            about(x, w, head + 8);
         } else
             bulletin.draw(page == Page::News, x, w, head + 8 * (1 - t));
         if (t < 1)
             rect(side, head, W - side, H - head, Fade(Light, .5f * (1 - t)));
+    }
+    void about(float x, float w, float y) {
+        float bottom = H - 18;
+        float ph = bottom - y;
+        rect(x, y, w, ph, WHITE, 14);
+        float pad = ph < 380 ? 14 : ph < 520 ? 20 : 28;
+        float inner = w - 2 * pad;
+        float leftW = std::clamp(inner * .42f, 250.f, 370.f);
+        float leftX = x + pad;
+        float cx = leftX + leftW / 2;
+        float s = std::clamp(leftW / 880.f, .28f, .44f);
+        float markRel = 148 * s;
+        float nameRel = markRel + 75 * s + 16;
+        float top = y + std::max(pad, (ph - nameRel - 236) * .42f);
+        float markY = top + markRel;
+        float nameY = top + nameRel;
+        Brand::mark(cx, markY, s, 2);
+        text("Lumora", cx, nameY, s < .34f ? 26 : 30, ink, true, .5);
+        float tagY = nameY + 28;
+        text("Science Made Visible", cx, tagY, 16, muted, false, .5);
+        text("v" + string(Lumora::Current) + "  •  MIT", cx, tagY + 24, 15, muted, false, .5);
+        float divY = tagY + 46;
+        line(leftX + 12, divY, leftX + leftW - 12, divY, 1, border);
+        text(tr("DevelopedBy", "Phát triển bởi"), cx, divY + 22, 15, muted, false, .5);
+        text("BelsLab", cx, divY + 48, 23, ink, true, .5);
+        text("Le Hung Quang Minh", cx, divY + 72, 17, ink, false, .5);
+        float btnW = std::min(240.f, leftW);
+        float btnY = divY + 94;
+        if (action(leftX + (leftW - btnW) / 2, btnY, btnW, 40, Icon::Expand,
+                   tr("Source", "Mã nguồn GitHub"), 1))
+            OpenURL("https://github.com/BelsLab/Lumora");
+        if (btnY + 70 < bottom - 10)
+            text("raylib  •  Lucide  •  Inter  •  FFmpeg", cx, btnY + 64, 14, muted, false, .5);
+
+        float gap = inner < 680 ? 16 : 24;
+        float rx = leftX + leftW + gap;
+        float rw = leftX + inner - rx;
+        float cardY = y + pad;
+        float cardH = ph - 2 * pad;
+        rect(rx - 1, cardY - 1, rw + 2, cardH + 2, border, 13);
+        rect(rx, cardY, rw, cardH, C(0xf1f8f6), 12);
+        float inPad = rw < 330 ? 12 : 18;
+        float cardTop = cardY + inPad;
+        float cardBottom = cardY + cardH - inPad;
+        float rcx = rx + rw / 2;
+        float titleSize = cardH < 330 ? 18 : 22;
+        float titleY = cardTop + 8 + titleSize * .5f;
+        text(tr("Donate", "Ủng hộ Lumora"), rcx, titleY, titleSize, C(0x0b635d), true, .5);
+        float row = cardTop + 8 + titleSize + 10;
+        if (cardH >= 330) {
+            text(tr("DonateHint", "Quét mã để ủng hộ em Minh nha!"), rcx, row + 8, 15, muted,
+                 false, .5);
+            row += 24;
+            text(tr("DonateFree", "Phần mềm miễn phí • Ủng hộ tuỳ tâm"), rcx, row + 8, 13, muted,
+                 false, .5);
+            row += 22;
+        }
+        bool compact = cardH < 320;
+        float accountH = compact ? 22 : 44;
+        float imgTop = row + 8;
+        float imgBottom = cardBottom - accountH - 4;
+        float availH = std::max(0.f, imgBottom - imgTop);
+        float availW = std::max(0.f, rw - 2 * inPad - 16);
+        float ratio = qr.id ? float(qr.width) / qr.height : 1080.f / 1571.f;
+        float imgH = std::min(availH, availW / ratio);
+        float imgW = imgH * ratio;
+        float imgX = rcx - imgW / 2;
+        float imgY = imgTop + (availH - imgH) / 2;
+        if (qr.id && imgH > 10) {
+            rect(imgX - 3, imgY - 3, imgW + 6, imgH + 6, WHITE, 8);
+            Rectangle src{0, 0, float(qr.width), float(qr.height)};
+            Rectangle dst{roundf(imgX * k), roundf(imgY * k), roundf((imgX + imgW) * k) - roundf(imgX * k),
+                          roundf((imgY + imgH) * k) - roundf(imgY * k)};
+            DrawTexturePro(qr, src, dst, {0, 0}, 0, WHITE);
+        }
+        if (compact) {
+            text(tr("DonateBank", "MBV • 1006 2011"), rcx, cardBottom - 10, 16, ink, true, .5);
+        } else {
+            text(tr("DonateBank", "MBV • 1006 2011"), rcx, cardBottom - 32, 18, ink, true, .5);
+            text(tr("DonateName", "LE HUNG QUANG MINH"), rcx, cardBottom - 8, 14, muted, false, .5);
+        }
     }
     void open(const Lumora::Entry& e) {
         player = std::make_unique<Player>(e);
@@ -261,6 +340,7 @@ struct App {
         player->frame();
     }
     void run() {
+        TextInput::Clear();
         while (!WindowShouldClose()) {
             if (IsWindowMinimized()) {
                 WaitTime(.04);
@@ -296,6 +376,8 @@ struct App {
             }
             if (!player && page == Page::Home && IsKeyPressed(KEY_F5))
                 library.typing = false;
+            if (player || page != Page::Home)
+                TextInput::Clear();
             BeginDrawing();
             ClearBackground(Light);
             wantToggle = IsKeyPressed(KEY_F11);
@@ -317,6 +399,8 @@ struct App {
             if (GetTime() < video.until)
                 text(video.message, W / 2, 122, 22, ink, true, .5);
             EndDrawing();
+            if (bulletin.quitRequested)
+                break;
             if (video.pipe) {
                 if (player)
                     video.step(*player);
@@ -387,6 +471,7 @@ int main(int argc, char** argv) {
     InitWindow(animate ? 800 : 1280, animate ? 360 : 720, "Lumora");
     if (!IsWindowReady())
         return 1;
+    TextInput::Install(GetWindowHandle());
     if (animate) {
         auto display = GetCurrentMonitor();
         float scale = std::min(
@@ -444,6 +529,7 @@ int main(int argc, char** argv) {
     if (atlas.id)
         UnloadTexture(atlas);
     faces.clear();
+    TextInput::Uninstall();
     CloseWindow();
     return result;
 }

@@ -1,5 +1,6 @@
 #pragma once
 #include "Lumora.hpp"
+#include <atomic>
 #include <filesystem>
 #include <map>
 #include <optional>
@@ -28,4 +29,9 @@ Version ParseVersion(Text s);
 String Read(const std::filesystem::path& path, size_t limit = MaxFeed);
 bool Write(const std::filesystem::path& path, Text data);
 String FetchFeed();
+#ifdef _WIN32
+std::filesystem::path InstallerPath(Text version);
+void DownloadInstaller(Text version, const std::filesystem::path& path, std::atomic<int>& progress);
+bool LaunchInstaller(const std::filesystem::path& path);
+#endif
 }

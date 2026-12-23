@@ -1,5 +1,6 @@
 #pragma once
 #include "Player.hpp"
+#include "TextInput.hpp"
 
 inline constexpr Color Teal = C(0x086760), Slate = C(0x132c39), Light = C(0xf5f8fa);
 inline void shape(std::initializer_list<Vector2> points, Color color) {
@@ -83,6 +84,29 @@ struct Library {
         float h = shortView ? 38 : 46, gap = shortView ? 9 : 15;
         if (IsKeyPressed(KEY_F5))
             reload();
+#ifdef _WIN32
+        auto input = TextInput::Take();
+        if (!controlKey())
+            for (int ch : input) {
+                if (ch < 0) {
+                    if (!query.empty()) {
+                        int n;
+                        GetCodepointPrevious(query.c_str() + query.size(), &n);
+                        query.erase(query.size() - n);
+                        page = 0;
+                    }
+                } else if (ch >= 32 && query.size() < 72) {
+                    if (ch != '/') {
+                        int n;
+                        auto p = CodepointToUTF8(ch, &n);
+                        query.append(p, n);
+                    }
+                    typing = true;
+                    page = 0;
+                    ui.keyboard = false;
+                }
+            }
+#else
         if (!controlKey()) {
             if ((IsKeyPressed(KEY_BACKSPACE) || IsKeyPressedRepeat(KEY_BACKSPACE)) && !query.empty()) {
                 int n;
@@ -102,6 +126,7 @@ struct Library {
                     ui.keyboard = false;
                 }
         }
+#endif
         float sw = w - (small ? 56 : 186);
         auto search = ui.zone(x, top, sw, h);
         if (press)

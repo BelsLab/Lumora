@@ -51,6 +51,52 @@ jobs:
           set -euo pipefail
           test -f Dist/LICENSE
           grep -q "MIT License" Dist/LICENSE
+      - name: Locate Inno Setup
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Find-Iscc {
+            $found = @()
+            foreach ($base in @([Environment]::GetFolderPath('ProgramFilesX86'),
+                                 [Environment]::GetFolderPath('ProgramFiles'))) {
+              if ($base) {
+                $found += Get-ChildItem -Path $base -Directory -Filter 'Inno Setup *' -ErrorAction SilentlyContinue |
+                  ForEach-Object { Join-Path $_.FullName 'ISCC.exe' } | Where-Object { Test-Path $_ }
+              }
+            }
+            $found | Sort-Object -Descending | Select-Object -First 1
+          }
+          $iscc = Find-Iscc
+          if (-not $iscc) {
+            choco install innosetup -y --no-progress
+            $iscc = Find-Iscc
+          }
+          if (-not $iscc) {
+            throw 'ISCC.exe not found after installing Inno Setup'
+          }
+          "ISCC=$iscc" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Bundle MSVC runtime
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          if (-not (Test-Path $vswhere)) { throw 'vswhere.exe not found' }
+          $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vs) { throw 'Visual Studio C++ toolchain not found' }
+          $redist = Join-Path $vs 'VC\Redist\MSVC'
+          $crt = Get-ChildItem $redist -Directory -ErrorAction SilentlyContinue |
+            Sort-Object Name -Descending |
+            ForEach-Object { Join-Path $_.FullName 'x64\Microsoft.VC143.CRT' } |
+            Where-Object { Test-Path $_ } |
+            Select-Object -First 1
+          if (-not $crt) { throw "MSVC x64 runtime not found under $redist" }
+          Copy-Item (Join-Path $crt '*.dll') -Destination Dist -Force
+          foreach ($dll in @('vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll')) {
+            if (-not (Test-Path (Join-Path Dist $dll))) { throw "$dll not found in $crt" }
+          }
+          Get-ChildItem Dist -Filter '*.dll' | Select-Object Name, Length
       - name: Package Linux
         if: runner.os == 'Linux'
         shell: bash
@@ -99,11 +145,57 @@ jobs:
           try {
             $entries = @($zip.Entries | ForEach-Object { $_.FullName })
             if ($entries -contains 'Lumora\LICENSE') { throw 'Windows package entries must use forward slashes' }
-            foreach ($required in 'Lumora/LICENSE', 'Lumora/Lumora.exe', 'Lumora/Resources/Feed.ini') {
+            foreach ($required in 'Lumora/LICENSE', 'Lumora/Lumora.exe', 'Lumora/Resources/Feed.ini',
+                                 'Lumora/Resources/mbv_qr_841.png', 'Lumora/vcruntime140.dll',
+                                 'Lumora/vcruntime140_1.dll', 'Lumora/msvcp140.dll') {
               if ($entries -notcontains $required) { throw "$required is missing from the Windows package" }
             }
           } finally {
             $zip.Dispose()
+          }
+          $version = $env:TAG.TrimStart('v')
+          $root = (Get-Location).Path
+          $stage = (Resolve-Path 'stage\Lumora').Path
+          & $env:ISCC "/DMyAppVersion=$version" "/DMyAppTag=$env:TAG" "/DRepoRoot=$root" `
+            "/DSourceDir=$stage" "/O$root" 'Installer\Lumora.iss'
+          if ($LASTEXITCODE -ne 0) { throw 'Inno Setup build failed' }
+          $setup = "Lumora-$env:TAG-windows-x64-setup.exe"
+          if (-not (Test-Path $setup)) { throw "$setup was not created" }
+      - name: Smoke test Windows installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $install = Join-Path $env:TEMP 'LumoraSmoke'
+          if (Test-Path $install) { Remove-Item -Recurse -Force $install }
+          $setup = (Resolve-Path "Lumora-$env:TAG-windows-x64-setup.exe").Path
+          $p = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES',
+            '/NORESTART', "/DIR=$install" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Installer exited with $($p.ExitCode)" }
+          if (Get-Process Lumora -ErrorAction SilentlyContinue) {
+            throw 'Silent install launched Lumora without the relaunch flag'
+          }
+          $oldPath = $env:PATH
+          try {
+            $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+            $out = Join-Path $env:TEMP 'lumora-smoke.out'
+            $err = Join-Path $env:TEMP 'lumora-smoke.err'
+            Remove-Item $out, $err -ErrorAction SilentlyContinue
+            $run = Start-Process -FilePath (Join-Path $install 'Lumora.exe') -ArgumentList '--catalog' `
+              -WorkingDirectory $install -Wait -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
+            if ($run.ExitCode -ne 0) {
+              throw "Installed Lumora --catalog failed ($($run.ExitCode)): $(Get-Content $err -Raw)"
+            }
+            $expected = @(Get-ChildItem Simulations -Filter '*.cpp').Count
+            $actual = @(Get-Content $out | Where-Object { $_ -match '^\S+ \d+$' }).Count
+            if ($actual -ne $expected) { throw "Expected $expected lessons, loaded $actual" }
+          } finally {
+            $env:PATH = $oldPath
+          }
+          $uninstall = Join-Path $install 'unins000.exe'
+          if (Test-Path $uninstall) {
+            Start-Process -FilePath $uninstall -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES',
+              '/NORESTART' -Wait | Out-Null
           }
       - name: Upload package
         uses: actions/upload-artifact@v4
@@ -142,17 +234,24 @@ jobs:
           cat > "$notes" <<EOF
           ## Lumora ${TAG}
 
-          Ứng dụng trình chiếu khoa học cho giáo viên lớp 6–12.
+          Ứng dụng trình chiếu khoa học cho giáo viên lớp 6–12. Phần mềm miễn phí; ủng hộ tuỳ tâm.
+
+          ### Cách cài đặt
+          1. **Windows x64 (khuyến nghị):** tải \`Lumora-${TAG}-windows-x64-setup.exe\`, chạy tệp và làm theo hướng dẫn. Bộ cài tạo lối tắt trong menu Start và có thể mở Lumora ngay khi hoàn tất. Không cần quyền quản trị.
+          2. **Windows x64 không cài đặt:** tải \`Lumora-${TAG}-windows-x64.zip\`, giải nén rồi mở \`Lumora/Lumora.exe\`.
+          3. **Linux x86-64:** tải \`Lumora-${TAG}-linux-x86_64.tar.gz\`, giải nén, chạy \`chmod +x Lumora\` nếu cần rồi mở \`Lumora/Lumora\`.
+
+          ### Cập nhật tự động trên Windows
+          Từ bản 0.2.1, mở tab **Cập nhật**, nhấn **Kiểm tra ngay** rồi nhấn **Cập nhật ngay**. Ứng dụng tự tải bộ cài chính thức, cài đặt và mở lại phiên bản mới. Người dùng bản cũ hơn hãy cài một lần bằng bộ cài bên dưới.
 
           ### Gói phát hành
-          - **Windows x64:** \`Lumora-${TAG}-windows-x64.zip\`
-          - **Linux x86-64:** \`Lumora-${TAG}-linux-x86_64.tar.gz\`
+          - **Bộ cài Windows x64:** \`Lumora-${TAG}-windows-x64-setup.exe\`
+          - **Windows x64 portable:** \`Lumora-${TAG}-windows-x64.zip\`
+          - **Linux x86-64 portable:** \`Lumora-${TAG}-linux-x86_64.tar.gz\`
           - **Giấy phép:** \`LICENSE\` (MIT) và \`Resources/Licenses/\` cho thành phần bên thứ ba.
           - **Kiểm tra tệp:** \`SHA256SUMS.txt\`
 
-          Giải nén gói, mở \`Lumora/Lumora.exe\` trên Windows hoặc \`Lumora/Lumora\` trên Linux.
-          Trên Linux có thể cần \`chmod +x Lumora\`. Giữ thư mục \`Resources\` cạnh chương trình.
-
+          Giữ thư mục \`Resources\` cạnh chương trình khi dùng bản portable.
           Mã nguồn và hướng dẫn: https://github.com/BelsLab/Lumora
           EOF
           if gh release view "$TAG" >/dev/null 2>&1; then

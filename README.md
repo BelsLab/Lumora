@@ -2,7 +2,7 @@
 
 BelsLab (Le Hung Quang Minh)
 
-Ứng dụng trình chiếu khoa học cho giáo viên lớp 6–12. Bản 0.2.0 cung cấp thư viện, trình diễn 2D và 3D, bản dịch, công thức LaTeX trong chú thích bài học và kênh cập nhật. Bản phát hành kèm 10 bài lớp 10 thuộc Vật lí, Hóa học và Sinh học.
+Ứng dụng trình chiếu khoa học cho giáo viên lớp 6–12. Bản 0.2.1 cung cấp thư viện, trình diễn 2D và 3D, bản dịch, công thức LaTeX trong chú thích bài học, kênh cập nhật và thông tin ủng hộ tuỳ tâm qua mã QR MBV trong tab Giới thiệu. Bản phát hành kèm 189 bài lớp 6–12 thuộc Vật lí, Hóa học và Sinh học.
 
 ![Thư viện Lumora](Docs/Library.png)
 
@@ -27,7 +27,7 @@ Chú thích `Caption` hỗ trợ công thức LaTeX đặt trong `$...$` hoặc 
 
 ## Bản tin và phát hành
 
-Chỉnh [Feed.ini](Resources/Feed.ini) trên nhánh main của BelsLab/Lumora. Mỗi ngày dùng một mục News.YYYY-MM-DD với Title.vi, Body.vi và bản dịch tùy chọn. Dùng phiên bản ba số như 0.2.0. Nội dung là văn bản thuần. Giới hạn 64 KiB, 32 tin, mỗi tiêu đề 180 byte và nội dung 550 byte UTF-8. Giữ tin ngắn để dễ đọc trên máy chiếu.
+Chỉnh [Feed.ini](Resources/Feed.ini) trên nhánh main của BelsLab/Lumora. Mỗi ngày dùng một mục News.YYYY-MM-DD với Title.vi, Body.vi và bản dịch tùy chọn. Dùng phiên bản ba số như 0.2.1. Nội dung là văn bản thuần. Giới hạn 64 KiB, 32 tin, mỗi tiêu đề 180 byte và nội dung 550 byte UTF-8. Giữ tin ngắn để dễ đọc trên máy chiếu.
 
 Quy trình phát hành tự động bằng GitHub Actions:
 
@@ -35,9 +35,9 @@ Quy trình phát hành tự động bằng GitHub Actions:
 2. Tạo và đẩy tag `vX.Y.Z` (ví dụ `git tag v0.2.0 && git push origin v0.2.0`). Workflow Release build Windows x64 và Linux x86-64, chạy CTest, đóng gói portable kèm `LICENSE` và `SHA256SUMS.txt`, rồi tạo GitHub Release. Có thể chạy lại workflow Release thủ công với một tag đã tồn tại.
 3. Sau khi gói tải được, cập nhật Release.Version trong Feed.ini và đẩy lên main. Bản tin cần truy cập công khai.
 
-Mọi gói phát hành đều chứa `LICENSE` (MIT) ở thư mục gốc và `Resources/Licenses` cho thành phần bên thứ ba; workflow kiểm tra `LICENSE` trước khi đóng gói và đính kèm riêng `LICENSE` trong Release. Gói Windows có dạng `Lumora-vX.Y.Z-windows-x64.zip`, gói Linux có dạng `Lumora-vX.Y.Z-linux-x86_64.tar.gz`.
+Mọi gói phát hành đều chứa `LICENSE` (MIT) ở thư mục gốc và `Resources/Licenses` cho thành phần bên thứ ba; workflow kiểm tra `LICENSE` trước khi đóng gói và đính kèm riêng `LICENSE` trong Release. Gói Windows có bộ cài `Lumora-vX.Y.Z-windows-x64-setup.exe` dựng bằng Inno Setup từ [Installer/Lumora.iss](Installer/Lumora.iss) và bản portable `Lumora-vX.Y.Z-windows-x64.zip`; gói Linux có dạng `Lumora-vX.Y.Z-linux-x86_64.tar.gz`.
 
-Nút kiểm tra gọi HTTPS tới raw.githubusercontent.com/BelsLab/Lumora/main/Resources/Feed.ini bằng WinHTTP hoặc /usr/bin/curl trên Linux. Trang tải cố định là [GitHub Releases](https://github.com/BelsLab/Lumora/releases). Feed không chỉ định lệnh hoặc URL tải. Khi mất mạng, ứng dụng giữ bản đọc thành công gần nhất. Có thể chép Feed.ini vào User để cập nhật dữ liệu từ USB khi ứng dụng đã đóng.
+Nút kiểm tra gọi HTTPS tới raw.githubusercontent.com/BelsLab/Lumora/main/Resources/Feed.ini bằng WinHTTP hoặc /usr/bin/curl trên Linux. Trang tải cố định là [GitHub Releases](https://github.com/BelsLab/Lumora/releases). Trên Windows, khi feed báo bản mới, nút Cập nhật ngay tải bộ cài từ URL cố định của bản phát hành GitHub chính thức, chạy cài đặt im lặng rồi mở lại ứng dụng. Feed không chỉ định lệnh hoặc URL tải. Khi mất mạng, ứng dụng giữ bản đọc thành công gần nhất. Có thể chép Feed.ini vào User để cập nhật dữ liệu từ USB khi ứng dụng đã đóng.
 
 ## Cấu trúc
 
@@ -45,6 +45,7 @@ Nút kiểm tra gọi HTTPS tới raw.githubusercontent.com/BelsLab/Lumora/main/
 |---|---|
 | App | Cửa sổ, danh mục, điều khiển, vẽ, MP4 và nguồn tin |
 | Framework | API bài học, cấu hình, kiểm tra registry và phiên bản |
+| Installer | Kịch bản bộ cài Inno Setup cho Windows |
 | Resources | Phông chữ, atlas icon, ngôn ngữ, bản tin và giấy phép |
 | Simulations | Một translation unit cho mỗi bài |
 | Tests | Kiểm thử ngoại tuyến với CTest |
