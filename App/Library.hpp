@@ -1,6 +1,7 @@
 #pragma once
 #include "Player.hpp"
 #include "TextInput.hpp"
+#include <string_view>
 
 inline constexpr Color Teal = C(0x086760), Slate = C(0x132c39), Light = C(0xf5f8fa);
 inline void shape(std::initializer_list<Vector2> points, Color color) {
@@ -38,6 +39,7 @@ inline void illustration(float x, float y, float s) {
     disk(x - 3 * s, y - 30 * s, 5 * s, C(0x8aecce));
 }
 struct Library {
+    static constexpr size_t MaxQueryBytes = 72;
     Lumora::Modules modules;
     int grade = 0, subject = 0, page = 0;
     string query;
@@ -65,6 +67,47 @@ struct Library {
     string title(const Lumora::Entry& e) const {
         return language.Get(e.id, "Name", e.title);
     }
+    void focusSearch() {
+        typing = true;
+        page = 0;
+        ui.keyboard = false;
+    }
+    bool appendSearch(int ch) {
+        int bytes;
+        const char* encoded = CodepointToUTF8(ch, &bytes);
+        if (query.size() + bytes > MaxQueryBytes)
+            return false;
+        query.append(encoded, bytes);
+        return true;
+    }
+    void typeSearch(int ch) {
+        if (ch >= 32 && query.size() < MaxQueryBytes && (ch == '/' || appendSearch(ch)))
+            focusSearch();
+    }
+    void pasteSearch() {
+        const char* clipboard = GetClipboardText();
+        if (!clipboard)
+            return;
+        std::string_view text(clipboard);
+        size_t start = text.find_first_not_of(" \t\r\n");
+        if (start == std::string_view::npos)
+            return;
+        text.remove_prefix(start);
+        text = text.substr(0, text.find_first_of("\r\n"));
+        text = text.substr(0, text.find_last_not_of(" \t") + 1);
+        size_t previousSize = query.size();
+        for (size_t offset = 0; offset < text.size() && query.size() < MaxQueryBytes;) {
+            int bytes;
+            int ch = GetCodepointNext(text.data() + offset, &bytes);
+            offset += bytes;
+            if (ch == '\t')
+                ch = ' ';
+            if (ch >= 32 && ch != 127 && !appendSearch(ch))
+                break;
+        }
+        if (query.size() != previousSize)
+            focusSearch();
+    }
     void remember(string id) {
         std::erase(recent, id);
         recent.insert(recent.begin(), id);
@@ -84,6 +127,8 @@ struct Library {
         float h = shortView ? 38 : 46, gap = shortView ? 9 : 15;
         if (IsKeyPressed(KEY_F5))
             reload();
+        if (controlKey() && IsKeyPressed(KEY_V))
+            pasteSearch();
 #ifdef _WIN32
         auto input = TextInput::Take();
         if (!controlKey())
@@ -95,15 +140,8 @@ struct Library {
                         query.erase(query.size() - n);
                         page = 0;
                     }
-                } else if (ch >= 32 && query.size() < 72) {
-                    if (ch != '/') {
-                        int n;
-                        auto p = CodepointToUTF8(ch, &n);
-                        query.append(p, n);
-                    }
-                    typing = true;
-                    page = 0;
-                    ui.keyboard = false;
+                } else {
+                    typeSearch(ch);
                 }
             }
 #else
@@ -115,16 +153,7 @@ struct Library {
                 page = 0;
             }
             for (int ch = GetCharPressed(); ch; ch = GetCharPressed())
-                if (ch >= 32 && query.size() < 72) {
-                    if (ch != '/') {
-                        int n;
-                        auto p = CodepointToUTF8(ch, &n);
-                        query.append(p, n);
-                    }
-                    typing = true;
-                    page = 0;
-                    ui.keyboard = false;
-                }
+                typeSearch(ch);
         }
 #endif
         float sw = w - (small ? 56 : 186);
