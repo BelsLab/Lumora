@@ -117,9 +117,12 @@ if(BUILD_TESTING)
     add_executable(ProjectionDragTests Tests/ProjectionDrag.cpp)
     target_link_libraries(ProjectionDragTests PRIVATE "${raylib_archive}" Core ProjectionTestSupport)
     add_dependencies(ProjectionDragTests Probe)
+    option(LUMORA_TEST_DESKTOP_DRAG "Run the drag regression with a desktop OpenGL context" OFF)
+    if(LUMORA_TEST_DESKTOP_DRAG)
+        target_compile_definitions(ProjectionDragTests PRIVATE LUMORA_TEST_DESKTOP_DRAG)
+    endif()
     add_test(NAME ProjectionDragTests COMMAND ProjectionDragTests "$<TARGET_FILE:Probe>"
              WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
-    set_tests_properties(ProjectionDragTests PROPERTIES SKIP_RETURN_CODE 77)
 
     add_executable(ProjectionBenchmark EXCLUDE_FROM_ALL Tools/ProjectionBenchmark.cpp)
     target_link_libraries(ProjectionBenchmark PRIVATE "${raylib_archive}" Core ProjectionTestSupport)

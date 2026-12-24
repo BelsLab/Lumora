@@ -1,16 +1,45 @@
 #include <raylib.h>
 
-// Inject only the held-button state. Player still uses the real raylib viewport,
-// projection, hit test, and unprojection inside its normal frame path.
 static bool leftHeld = false;
 static bool mouseButtonDown(int button) {
     return button == MOUSE_BUTTON_LEFT && leftHeld;
 }
+
+#ifndef LUMORA_TEST_DESKTOP_DRAG
+// Supply window metrics and suppress GPU commands in the default CTest run.
+// Player::frame, the cached projection, raylib's hit test, and ray math still run.
+static int viewportWidth, viewportHeight;
+static Vector2 testDpi() {
+    return {1, 1};
+}
+static Ray rayForViewport(Vector2 cursor, Camera3D camera) {
+    return GetScreenToWorldRayEx(cursor, camera, viewportWidth, viewportHeight);
+}
+static void ignoreRectangle(Rectangle, Color) {}
+static void ignoreScissor(int, int, int, int) {}
+static void ignoreCamera(Camera3D) {}
+static void ignoreEnd() {}
+#define GetWindowScaleDPI testDpi
+#define GetScreenToWorldRay rayForViewport
+#define DrawRectangleRec ignoreRectangle
+#define BeginScissorMode ignoreScissor
+#define EndScissorMode ignoreEnd
+#define BeginMode3D ignoreCamera
+#define EndMode3D ignoreEnd
+#endif
 #define IsMouseButtonDown mouseButtonDown
 #include "Player.hpp"
 #undef IsMouseButtonDown
+#ifndef LUMORA_TEST_DESKTOP_DRAG
+#undef GetWindowScaleDPI
+#undef GetScreenToWorldRay
+#undef DrawRectangleRec
+#undef BeginScissorMode
+#undef EndScissorMode
+#undef BeginMode3D
+#undef EndMode3D
+#endif
 
-#include <cstdlib>
 #include <iostream>
 
 namespace {
@@ -24,9 +53,13 @@ struct DragProbe final : Lumora::Simulation {
     void Controls(Lumora::UI& controls) override {
         moved = controls.DragXY("probe", position, low, high);
     }
+#ifdef LUMORA_TEST_DESKTOP_DRAG
     void Draw(Lumora::Graphics& g) const override {
         g.Sphere(position, .06, Lumora::Red);
     }
+#else
+    void Draw(Lumora::Graphics&) const override {}
+#endif
 };
 
 void check(bool condition, const char* description) {
@@ -51,9 +84,14 @@ struct Layout {
 };
 
 void setLayout(Player& player, Layout layout) {
+#ifdef LUMORA_TEST_DESKTOP_DRAG
     SetWindowSize(layout.width, layout.height);
     PollInputEvents();
     check(GetScreenWidth() == layout.width && GetScreenHeight() == layout.height, "resize failed");
+#else
+    viewportWidth = layout.width;
+    viewportHeight = layout.height;
+#endif
     zoomPercent = layout.uiZoom;
     player.flat = layout.flat;
     player.zoom = layout.zoom;
@@ -81,9 +119,13 @@ void frame(Player& player, Vector2 cursor, bool down, bool pressed) {
     mouse = {cursor.x / k, cursor.y / k};
     ui.begin();
     press = pressed;
+#ifdef LUMORA_TEST_DESKTOP_DRAG
     BeginDrawing();
+#endif
     player.frame();
+#ifdef LUMORA_TEST_DESKTOP_DRAG
     EndDrawing();
+#endif
 }
 
 void exercise(Player& player, DragProbe& probe) {
@@ -113,13 +155,17 @@ void exercise(Player& player, DragProbe& probe) {
     expect(probe.position, other, "release moved the handle");
 
     // The next interactive frame must replace the export camera's viewport.
+    screen(1280, 720, true);
+#ifdef LUMORA_TEST_DESKTOP_DRAG
     auto target = LoadRenderTexture(1280, 720);
     check(target.id != 0, "could not create the export framebuffer");
-    screen(1280, 720, true);
     BeginTextureMode(target);
+#endif
     player.render();
+#ifdef LUMORA_TEST_DESKTOP_DRAG
     EndTextureMode();
     UnloadRenderTexture(target);
+#endif
     screen(layouts[4].width, layouts[4].height);
     frame(player, cursorAt(player, layouts[4], other), true, true);
     check(probe.moved, "export viewport left the interactive hit test stale");
@@ -154,16 +200,12 @@ void exercise(Player& player, DragProbe& probe) {
 int main(int argc, char** argv) try {
     if (argc != 2)
         return 2;
-#if !defined(_WIN32)
-    if (!std::getenv("DISPLAY") && !std::getenv("WAYLAND_DISPLAY")) {
-        std::cout << "ProjectionDragTests requires a desktop OpenGL context. On Linux use xvfb-run.\n";
-        return 77;
-    }
-#endif
+#ifdef LUMORA_TEST_DESKTOP_DRAG
     Lumora::InitDisplay();
     SetConfigFlags(FLAG_WINDOW_HIDDEN | FLAG_WINDOW_RESIZABLE);
     InitWindow(1280, 720, "Lumora drag test");
     check(IsWindowReady(), "desktop OpenGL context failed");
+#endif
     Lumora::Entry entry{"Probe", "Probe", Lumora::Subject::Physics, 12, {Lumora::View::Flat, {}, 9.2},
                         false,   argv[1]};
     Player player(entry);
@@ -171,8 +213,12 @@ int main(int argc, char** argv) try {
     auto* observed = probe.get();
     player.sim = std::move(probe);
     exercise(player, *observed);
+#ifdef LUMORA_TEST_DESKTOP_DRAG
     CloseWindow();
-    std::cout << "Projection drag passed across five layouts.\n";
+    std::cout << "Projection drag passed across five layouts with desktop OpenGL.\n";
+#else
+    std::cout << "Projection drag passed across five layouts without a graphics context.\n";
+#endif
     return 0;
 } catch (const std::exception& error) {
     std::cerr << error.what() << '\n';
