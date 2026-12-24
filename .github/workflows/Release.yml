@@ -41,6 +41,8 @@ jobs:
             echo "Tag $TAG does not match CMake version v$version" >&2
             exit 1
           fi
+      - name: Check English catalog and release verifier
+        run: python -B -m unittest discover -s Tools -p "test_*.py"
       - run: cmake -S . -B Build -DCMAKE_BUILD_TYPE=Release
       - run: cmake --build Build --config Release --parallel 2
       - run: ctest --test-dir Build -C Release --output-on-failure
@@ -114,6 +116,10 @@ jobs:
               exit 1
             fi
           done
+          # Exercise the final archive, not the build tree.
+          verify_dir="$(mktemp -d)"
+          tar -xzf "$archive" -C "$verify_dir"
+          python3 -B Tools/check_release_catalog.py Simulations "$verify_dir/Lumora"
       - name: Package Windows
         if: runner.os == 'Windows'
         shell: pwsh
@@ -153,6 +159,11 @@ jobs:
           } finally {
             $zip.Dispose()
           }
+          # Verify the archive we will actually publish (including DLL discovery).
+          $verifyDir = Join-Path $env:RUNNER_TEMP ('lumora-zip-' + [guid]::NewGuid().ToString('N'))
+          [System.IO.Compression.ZipFile]::ExtractToDirectory((Resolve-Path $zipPath).Path, $verifyDir)
+          & python -B Tools/check_release_catalog.py Simulations (Join-Path $verifyDir 'Lumora')
+          if ($LASTEXITCODE -ne 0) { throw 'Portable release catalog check failed' }
           $version = $env:TAG.TrimStart('v')
           $root = (Get-Location).Path
           $stage = (Resolve-Path 'stage\Lumora').Path
@@ -175,23 +186,10 @@ jobs:
           if (Get-Process Lumora -ErrorAction SilentlyContinue) {
             throw 'Silent install launched Lumora without the relaunch flag'
           }
-          $oldPath = $env:PATH
-          try {
-            $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
-            $out = Join-Path $env:TEMP 'lumora-smoke.out'
-            $err = Join-Path $env:TEMP 'lumora-smoke.err'
-            Remove-Item $out, $err -ErrorAction SilentlyContinue
-            $run = Start-Process -FilePath (Join-Path $install 'Lumora.exe') -ArgumentList '--catalog' `
-              -WorkingDirectory $install -Wait -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
-            if ($run.ExitCode -ne 0) {
-              throw "Installed Lumora --catalog failed ($($run.ExitCode)): $(Get-Content $err -Raw)"
-            }
-            $expected = @(Get-ChildItem Simulations -Filter '*.cpp').Count
-            $actual = @(Get-Content $out | Where-Object { $_ -match '^\S+ \d+$' }).Count
-            if ($actual -ne $expected) { throw "Expected $expected lessons, loaded $actual" }
-          } finally {
-            $env:PATH = $oldPath
-          }
+          # The checker launches the installed GUI subsystem exe with captured pipes,
+          # waits for completion and restricts PATH for the child as before.
+          & python -B Tools/check_release_catalog.py Simulations $install
+          if ($LASTEXITCODE -ne 0) { throw 'Installer release catalog check failed' }
           $uninstall = Join-Path $install 'unins000.exe'
           if (Test-Path $uninstall) {
             Start-Process -FilePath $uninstall -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES',
@@ -241,8 +239,8 @@ jobs:
           2. **Windows x64 không cài đặt:** tải \`Lumora-${TAG}-windows-x64.zip\`, giải nén rồi mở \`Lumora/Lumora.exe\`.
           3. **Linux x86-64:** tải \`Lumora-${TAG}-linux-x86_64.tar.gz\`, giải nén, chạy \`chmod +x Lumora\` nếu cần rồi mở \`Lumora/Lumora\`.
 
-          ### Cập nhật tự động trên Windows
-          Từ bản 0.2.1, mở tab **Cập nhật**, nhấn **Kiểm tra ngay** rồi nhấn **Cập nhật ngay**. Ứng dụng tự tải bộ cài chính thức, cài đặt và mở lại phiên bản mới. Người dùng bản cũ hơn hãy cài một lần bằng bộ cài bên dưới.
+          ### Cập nhật trên Windows
+          Mở tab **Cập nhật**, nhấn **Kiểm tra ngay** rồi **Cập nhật ngay**. Bản dựng đã gia cố updater tải manifest SHA256SUMS.txt và bộ cài của cùng tag, xác minh SHA-256 trước khi cài và mở lại ứng dụng. Nếu kiểm tra thất bại, không chạy bộ cài; vẫn có thể tải từ trang Releases chính thức.
 
           ### Gói phát hành
           - **Bộ cài Windows x64:** \`Lumora-${TAG}-windows-x64-setup.exe\`

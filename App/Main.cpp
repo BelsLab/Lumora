@@ -5,7 +5,7 @@
 #include "Video.hpp"
 #include <iostream>
 #include <rlgl.h>
-enum class Page { Home, News, Update, About };
+enum class Page { Home, Plan, News, Update, About };
 struct App {
     bool wantToggle = false, newStory = false;
     Video video;
@@ -13,6 +13,7 @@ struct App {
     Bulletin bulletin;
     Texture2D qr{};
     std::unique_ptr<Player> player;
+    bool presentingPlan = false;
     Page page = Page::Home;
     std::vector<string> languages;
     string lang = "vi";
@@ -21,7 +22,7 @@ struct App {
     void change(string id) {
         try {
             auto cfg = Lumora::Ini::Parse(
-                Lumora::Read(fs::path("Resources/Languages") / (id + ".ini"), 1024 * 1024));
+                Lumora::Read(fs::path("Resources/Languages") / (id + ".ini"), Lumora::MaxLanguagePack));
             language = std::move(cfg);
             lang = id;
             if (!bulletin.data.empty())
@@ -90,7 +91,7 @@ struct App {
         float pad = W < 880 ? 18 : 34;
         float x = side + pad, w = W - x - pad;
         float head = H < 570 ? 68 : 91;
-        float pitch = H < 560 ? 48 : 57;
+        float pitch = H < 500 ? 40 : H < 560 ? 48 : 57;
         rect(0, 0, side, H, Slate);
         Brand::mark(slim ? 35 : 43, head / 2 + 1, .39f, 2);
         if (!slim)
@@ -101,10 +102,11 @@ struct App {
         else
             navY = goal + (navY - goal) * expf(-GetFrameTime() * 25);
         rect(11, navY, side - 22, pitch - 6, C(0x225056), 10);
-        const string names[] = {tr("Home", "Thư viện"), tr("NewsTitle", "Tin mới"),
-                                tr("UpdateTitle", "Cập nhật"), tr("About", "Giới thiệu")};
-        const Icon symbols[] = {Icon::Grid2x2, Icon::BookOpen, Icon::RotateCcw, Icon::Lightbulb};
-        for (int i = 0; i < 4; i++) {
+        const string names[] = {tr("Home", "Thư viện"), tr("PlanTitle", "Bài dạy"),
+                                tr("NewsTitle", "Tin mới"), tr("UpdateTitle", "Cập nhật"),
+                                tr("About", "Giới thiệu")};
+        const Icon symbols[] = {Icon::Grid2x2, Icon::BookOpen, Icon::Tags, Icon::RotateCcw, Icon::Lightbulb};
+        for (int i = 0; i < int(std::size(names)); i++) {
             float y = head + i * pitch;
             auto s = ui.zone(11, y, side - 22, pitch - 6);
             if (s.click)
@@ -116,22 +118,21 @@ struct App {
             icon(symbols[i], slim ? 25 : 28, y + pitch / 2 - 14, 22, fg);
             if (!slim)
                 text(names[i], 66, y + pitch / 2 - 3, 19, fg);
-            if ((i == 2 && bulletin.feed.Newer()) || (i == 1 && newStory))
+            if ((Page(i) == Page::Update && bulletin.feed.Newer()) || (Page(i) == Page::News && newStory))
                 disk(side - 24, y + 15, 4, C(0xffbd69));
         }
         if (page == Page::News && newStory) {
             newStory = false;
             Lumora::Write("User/Seen.txt", bulletin.feed.stories.front().date);
         }
-        float ry = head + 4 * pitch + 40;
+        float ry = head + std::size(names) * pitch + 40;
         if (!slim && ry + 71 < H - 186) {
             line(24, ry - 26, side - 24, ry - 26, 1, C(0x32505e));
             text(tr("Recent", "VỪA MỞ"), 26, ry + 4, 15, C(0xa6bdcb));
             int n = 0;
             for (auto& id : library.recent) {
-                auto it = std::find_if(library.modules.entries.begin(), library.modules.entries.end(),
-                                       [&](auto& e) { return e.id == id; });
-                if (it == library.modules.entries.end())
+                auto entry = library.find(id);
+                if (!entry)
                     continue;
                 float y = ry + 25 + n++ * 43;
                 if (y + 43 > H - 172)
@@ -139,10 +140,10 @@ struct App {
                 auto s = ui.zone(14, y, side - 28, 40);
                 if (s.heat > .01f)
                     rect(14, y, side - 28, 40, Fade(WHITE, s.heat * .12f), 6);
-                icon(Library::icons[1 + int(it->subject)], 25, y + 11, 18, mint);
-                fit(library.title(*it), 51, y + 20, 17, side - 68, WHITE);
+                icon(Library::icons[1 + int(entry->subject)], 25, y + 11, 18, mint);
+                fit(library.title(*entry), 51, y + 20, 17, side - 68, WHITE);
                 if (s.click) {
-                    open(*it);
+                    open(*entry);
                     return;
                 }
             }
@@ -214,6 +215,9 @@ struct App {
         if (page == Page::Home) {
             if (auto e = library.draw(x, w, head + 8 * (1 - t)))
                 open(*e);
+        } else if (page == Page::Plan) {
+            if (auto e = library.drawPlan(x, w, head + 8 * (1 - t)))
+                open(*e, true);
         } else if (page == Page::About) {
             about(x, w, head + 8);
         } else
@@ -302,8 +306,9 @@ struct App {
             text(tr("DonateName", "LE HUNG QUANG MINH"), rcx, cardBottom - 8, 14, muted, false, .5);
         }
     }
-    void open(const Lumora::Entry& e) {
+    void open(const Lumora::Entry& e, bool fromPlan = false) {
         player = std::make_unique<Player>(e);
+        presentingPlan = fromPlan;
         library.remember(e.id);
         ui.reset();
     }
@@ -317,6 +322,21 @@ struct App {
         if (action(16, 16, 54, 54, Icon::ArrowLeft, "", 3)) {
             player.reset();
             return;
+        }
+        float titleX = 86;
+        if (presentingPlan) {
+            auto before = library.planLesson(e.id, -1);
+            auto after = library.planLesson(e.id, 1);
+            bool goBefore = IsKeyPressed(KEY_PAGE_UP), goAfter = IsKeyPressed(KEY_PAGE_DOWN);
+            if (W >= 800) {
+                goBefore |= Library::planArrow(83, 24, 38, true, before != nullptr, true);
+                goAfter |= Library::planArrow(127, 24, 38, false, after != nullptr, true);
+                titleX = 179;
+            }
+            if (auto target = goBefore ? before : goAfter ? after : nullptr) {
+                open(*target, true);
+                return;
+            }
         }
         float a = W - 80;
         if (action(a - 54, 16, 54, 54, Icon::RotateCcw, "", 3) || IsKeyPressed(KEY_R)) {
@@ -336,7 +356,7 @@ struct App {
                 video.begin();
             a -= 114;
         }
-        fit(library.title(e), 86, 43, 22, a - 92, WHITE);
+        fit(library.title(e), titleX, 43, 22, a - titleX - 6, WHITE);
         player->frame();
     }
     void run() {
@@ -396,6 +416,12 @@ struct App {
             }
             if (GetTime() < errorUntil)
                 text(tr("Failed", "Không mở được bài"), W / 2, 115, 22, orange, true, .5);
+            if (!player && (page == Page::Plan || page == Page::Home) && GetTime() < library.planErrorUntil) {
+                constexpr float noticeWidth = 340;
+                rect((W - noticeWidth) / 2, H - 48, noticeWidth, 37, WHITE, 8);
+                text(tr("PlanSaveFailed", "Không lưu được danh sách bài dạy"), W / 2, H - 29, 17, orange,
+                     true, .5);
+            }
             if (GetTime() < video.until)
                 text(video.message, W / 2, 122, 22, ink, true, .5);
             EndDrawing();

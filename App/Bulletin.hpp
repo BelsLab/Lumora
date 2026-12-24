@@ -5,8 +5,9 @@ struct Bulletin {
     string data, status = "Local";
     std::future<string> request;
 #ifdef _WIN32
-    std::future<std::filesystem::path> update;
     std::atomic<int> progress{0};
+    // Future must be destroyed (and async work joined) before progress.
+    std::future<Lumora::VerifiedInstaller> update;
     string updateError;
 #endif
     bool quitRequested = false;
@@ -31,8 +32,8 @@ struct Bulletin {
 #ifdef _WIN32
         if (update.valid() && update.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
             try {
-                auto path = update.get();
-                if (Lumora::LaunchInstaller(path))
+                auto installer = update.get();
+                if (Lumora::LaunchInstaller(installer))
                     quitRequested = true;
                 else
                     updateError = "LaunchFailed";
@@ -67,9 +68,7 @@ struct Bulletin {
         progress.store(0);
         try {
             update = std::async(std::launch::async, [this, version] {
-                auto path = Lumora::InstallerPath(version);
-                Lumora::DownloadInstaller(version, path, progress);
-                return path;
+                return Lumora::DownloadInstaller(version, progress);
             });
         } catch (const std::exception&) {
             updateError = "DownloadFailed";
@@ -135,19 +134,19 @@ struct Bulletin {
                 : tr("Unverified", "Chưa xác nhận phiên bản trực tuyến");
 #ifdef _WIN32
             if (updating) {
-                summary = tr("Downloading", "Đang tải bản cập nhật…");
+                summary = tr("Downloading", "Đang tải và kiểm tra bản cập nhật…");
                 if (percent > 0)
                     summary += " " + std::to_string(percent) + "%";
             } else if (!updateError.empty()) {
-                summary = tr(updateError, updateError == "DownloadFailed" ? "Không tải được bản cập nhật"
-                                                                           : "Không chạy được bộ cài");
+                summary = tr(updateError, updateError == "DownloadFailed" ? "Không tải hoặc xác thực được bản cập nhật"
+                                                                           : "Không xác thực hoặc chạy được bộ cài");
             }
 #endif
             fit(summary, a + 48, sy + 29, 18, w - 106, ink);
 #ifdef _WIN32
             if (feed.Newer()) {
                 float bw = std::min(240.f, (w - 44 - 12) / 2);
-                string label = updating ? tr("UpdateBusy", "Đang tải…") : tr("UpdateNow", "Cập nhật ngay");
+                string label = updating ? tr("UpdateBusy", "Đang kiểm tra…") : tr("UpdateNow", "Cập nhật ngay");
                 if (action(a, sy + 70, bw, 42, Icon::RotateCcw, label, 1) && !updating) {
                     updateError.clear();
                     beginUpdate();

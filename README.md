@@ -1,5 +1,7 @@
 # Lumora
 
+**Bản mã nguồn refactor v0.2.1 đã tích hợp PR #1, #2, #3:** [thay đổi, cách build và kết quả kiểm thử](REFACTOR.md).
+
 BelsLab (Le Hung Quang Minh)
 
 Ứng dụng trình chiếu khoa học cho giáo viên lớp 6–12. Bản 0.2.1 cung cấp thư viện, trình diễn 2D và 3D, bản dịch, công thức LaTeX trong chú thích bài học, kênh cập nhật và thông tin ủng hộ tuỳ tâm qua mã QR MBV trong tab Giới thiệu. Bản phát hành kèm 189 bài lớp 6–12 thuộc Vật lí, Hóa học và Sinh học.
@@ -37,7 +39,7 @@ Quy trình phát hành tự động bằng GitHub Actions:
 
 Mọi gói phát hành đều chứa `LICENSE` (MIT) ở thư mục gốc và `Resources/Licenses` cho thành phần bên thứ ba; workflow kiểm tra `LICENSE` trước khi đóng gói và đính kèm riêng `LICENSE` trong Release. Gói Windows có bộ cài `Lumora-vX.Y.Z-windows-x64-setup.exe` dựng bằng Inno Setup từ [Installer/Lumora.iss](Installer/Lumora.iss) và bản portable `Lumora-vX.Y.Z-windows-x64.zip`; gói Linux có dạng `Lumora-vX.Y.Z-linux-x86_64.tar.gz`.
 
-Nút kiểm tra gọi HTTPS tới raw.githubusercontent.com/BelsLab/Lumora/main/Resources/Feed.ini bằng WinHTTP hoặc /usr/bin/curl trên Linux. Trang tải cố định là [GitHub Releases](https://github.com/BelsLab/Lumora/releases). Trên Windows, khi feed báo bản mới, nút Cập nhật ngay tải bộ cài từ URL cố định của bản phát hành GitHub chính thức, chạy cài đặt im lặng rồi mở lại ứng dụng. Feed không chỉ định lệnh hoặc URL tải. Khi mất mạng, ứng dụng giữ bản đọc thành công gần nhất. Có thể chép Feed.ini vào User để cập nhật dữ liệu từ USB khi ứng dụng đã đóng.
+Nút kiểm tra gọi HTTPS tới raw.githubusercontent.com/BelsLab/Lumora/main/Resources/Feed.ini bằng WinHTTP hoặc /usr/bin/curl trên Linux. Trang tải cố định là [GitHub Releases](https://github.com/BelsLab/Lumora/releases). Trên Windows, khi có bản mới, nút **Cập nhật ngay** tải manifest SHA256SUMS.txt và bộ cài từ cùng tag trên GitHub Releases chính thức, đối chiếu SHA-256 trước khi chạy bộ cài và kiểm lại ngay trước khi khởi chạy. Chỉ khi khớp mới cài im lặng và mở lại ứng dụng. Nếu tải hoặc xác thực thất bại, ứng dụng giữ nguyên phiên bản hiện tại. **Mở trang phát hành** vẫn hỗ trợ cài thủ công trên cả hai nền tảng. Checksum cùng repo không phải chữ ký nhà phát hành. Xem [chính sách bảo mật](SECURITY.md). Khi mất mạng, ứng dụng giữ bản đọc thành công gần nhất. Có thể chép Feed.ini vào User để cập nhật dữ liệu từ USB khi ứng dụng đã đóng.
 
 ## Cấu trúc
 

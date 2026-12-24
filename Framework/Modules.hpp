@@ -16,5 +16,7 @@ struct Modules {
     std::vector<Entry> entries;
     std::vector<String> errors;
     void scan(const std::filesystem::path& folder);
+    const Entry* find(Text id) const;
+    const Entry* planLesson(const LessonPlan& plan, Text current, int direction) const;
 };
 }

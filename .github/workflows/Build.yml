@@ -16,6 +16,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+      - name: Check English catalog and release verifier
+        run: python -B -m unittest discover -s Tools -p "test_*.py"
       - run: cmake -S . -B Build -DCMAKE_BUILD_TYPE=Release
       - run: cmake --build Build --config Release --parallel 2
       - run: ctest --test-dir Build -C Release --output-on-failure

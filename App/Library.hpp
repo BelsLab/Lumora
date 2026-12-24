@@ -1,6 +1,7 @@
 #pragma once
 #include "Player.hpp"
 #include "TextInput.hpp"
+#include "SearchText.hpp"
 
 inline constexpr Color Teal = C(0x086760), Slate = C(0x132c39), Light = C(0xf5f8fa);
 inline void shape(std::initializer_list<Vector2> points, Color color) {
@@ -39,10 +40,13 @@ inline void illustration(float x, float y, float s) {
 }
 struct Library {
     Lumora::Modules modules;
+    Lumora::LessonPlan plan{"User/LessonPlan.txt"};
     int grade = 0, subject = 0, page = 0;
+    int planPage = 0;
     string query;
     std::vector<string> recent;
     double checked = -10;
+    double planErrorUntil = 0;
     bool typing = false;
     Library() {
         modules.scan("Modules");
@@ -65,6 +69,30 @@ struct Library {
     string title(const Lumora::Entry& e) const {
         return language.Get(e.id, "Name", e.title);
     }
+    void focusSearch() {
+        typing = true;
+        page = 0;
+        ui.keyboard = false;
+    }
+    void typeSearch(int ch) {
+        // '/' remains the original search-focus shortcut while typing.
+        if (ch == '/' || Lumora::SearchText::AppendCodepoint(query, static_cast<unsigned>(ch)))
+            focusSearch();
+    }
+    void pasteSearch() {
+        if (const char* clipboard = GetClipboardText(); clipboard &&
+            Lumora::SearchText::AppendClipboard(query, clipboard))
+            focusSearch();
+    }
+    const Lumora::Entry* find(Lumora::Text id) const {
+        return modules.find(id);
+    }
+    const Lumora::Entry* planLesson(Lumora::Text current, int direction) const {
+        return modules.planLesson(plan, current, direction);
+    }
+    void planChanged(bool saved) {
+        planErrorUntil = saved ? 0 : GetTime() + 4;
+    }
     void remember(string id) {
         std::erase(recent, id);
         recent.insert(recent.begin(), id);
@@ -77,6 +105,102 @@ struct Library {
     }
     static constexpr Icon icons[] = {Icon::Grid2x2, Icon::Magnet, Icon::FlaskConical, Icon::Leaf};
     static constexpr Color colors[] = {ink, blue, C(0x7439b4), C(0x007759)};
+    static bool planArrow(float x, float y, float size, bool up, bool enabled, bool dark = false) {
+        auto state = enabled ? ui.zone(x, y, size, size) : Interaction::State{};
+        Color bg = dark ? C(0x24435c) : paper;
+        Color fg = enabled ? (dark ? WHITE : ink) : (dark ? C(0x6c8494) : C(0x8a9ba8));
+        rect(x, y, size, size, blend(bg, dark ? C(0x365e76) : C(0xdceeea), state.heat), 8);
+        text(up ? "↑" : "↓", x + size / 2, y + size / 2, 22, fg, true, .5);
+        return state.click;
+    }
+    const Lumora::Entry* drawPlan(float x, float w, float top) {
+        if (IsKeyPressed(KEY_F5))
+            reload();
+        const auto& ids = plan.Ids();
+        if (ids.empty()) {
+            float y = std::max(top + 80, H * .43f);
+            text(tr("PlanEmpty", "Chưa có bài trong danh sách"), x + w / 2, y, 26, ink, true, .5);
+            text(tr("PlanAddHint", "Bấm + trên thẻ mô phỏng trong Thư viện để thêm bài."), x + w / 2, y + 34,
+                 16, muted, false, .5);
+            return nullptr;
+        }
+
+        if (auto first = planLesson({}, 1))
+            if (action(x, top, 182, 42, Icon::Play, tr("PlanStart", "Mở bài đầu"), 1))
+                return first;
+        fit(tr("PlanShortcuts", "Page Up / Page Down để chuyển bài khi trình chiếu"), x + 198, top + 21, 15,
+            w - 198, muted);
+        constexpr float rowHeight = 62, gap = 8, buttonSize = 36;
+        float start = top + 56;
+        int rows = std::max(1, int((H - start - 60) / (rowHeight + gap)));
+        int pages = (int(ids.size()) + rows - 1) / rows;
+        planPage = std::clamp(planPage + int(IsKeyPressed(KEY_RIGHT)) - int(IsKeyPressed(KEY_LEFT)) -
+                                  (controlKey() ? 0 : int(GetMouseWheelMove())),
+                              0, pages - 1);
+        size_t editIndex = ids.size();
+        int moveBy = 0;
+        for (int row = 0; row < rows && planPage * rows + row < int(ids.size()); row++) {
+            size_t index = planPage * rows + row;
+            const auto* entry = find(ids[index]);
+            float y = start + row * (rowHeight + gap);
+            auto state = entry ? ui.zone(x, y, w - 152, rowHeight) : Interaction::State{};
+            rect(x - 1, y - 1, w + 2, rowHeight + 2, state.focused ? blue : blend(border, Teal, state.heat),
+                 9);
+            rect(x, y, w, rowHeight, WHITE, 8);
+            text(std::to_string(index + 1), x + 24, y + rowHeight / 2, 17, muted, true, .5);
+            float titleX = x + 46;
+            if (entry) {
+                int subjectIndex = int(entry->subject) + 1;
+                icon(icons[subjectIndex], titleX, y + 20, 22, colors[subjectIndex]);
+                titleX += 35;
+                text(tr("Grade", "Lớp") + " " + std::to_string(entry->grade), titleX, y + 45, 14, muted);
+            } else {
+                text(tr("PlanMissing", "Chưa có học liệu trong thư mục Modules"), titleX, y + 45, 14, orange);
+            }
+            fit(entry ? title(*entry) : ids[index], titleX, y + 20, 20, x + w - 158 - titleX, ink);
+            float buttons = x + w - 132, by = y + 13;
+            if (planArrow(buttons, by, buttonSize, true, index > 0)) {
+                editIndex = index;
+                moveBy = -1;
+            }
+            if (planArrow(buttons + 42, by, buttonSize, false, index + 1 < ids.size())) {
+                editIndex = index;
+                moveBy = 1;
+            }
+            if (action(buttons + 84, by, buttonSize, buttonSize, Icon::X, ""))
+                editIndex = index;
+            if (state.click)
+                return entry;
+        }
+        if (editIndex < ids.size()) {
+            bool changed;
+            if (moveBy) {
+                size_t destination = moveBy < 0 ? editIndex - 1 : editIndex + 1;
+                changed = plan.Move(editIndex, destination);
+                if (changed)
+                    planPage = int(destination) / rows;
+            } else {
+                changed = plan.Remove(editIndex);
+            }
+            planChanged(changed);
+            if (changed) {
+                // Entries and enabled actions changed; don't retain focus on
+                // the former slot. Clamp the page when its last row disappears.
+                pages = std::max(1, (int(ids.size()) + rows - 1) / rows);
+                planPage = std::clamp(planPage, 0, pages - 1);
+                ui.reset();
+            }
+        }
+        if (pages > 1) {
+            if (action(x, H - 50, 132, 40, Icon::ArrowLeft, tr("Previous", "Trước")))
+                planPage = std::max(0, planPage - 1);
+            text(std::to_string(planPage + 1) + " / " + std::to_string(pages), x + w / 2, H - 30, 19, ink,
+                 true, .5);
+            if (action(x + w - 132, H - 50, 132, 40, Icon::StepForward, tr("Next", "Tiếp")))
+                planPage = std::min(pages - 1, planPage + 1);
+        }
+        return nullptr;
+    }
     const Lumora::Entry* draw(float x, float w, float top) {
         const string subjects[] = {tr("All", "Tất cả"), tr("Physics", "Vật lí"), tr("Chemistry", "Hóa học"),
                                    tr("Biology", "Sinh học")};
@@ -84,6 +208,8 @@ struct Library {
         float h = shortView ? 38 : 46, gap = shortView ? 9 : 15;
         if (IsKeyPressed(KEY_F5))
             reload();
+        if (controlKey() && IsKeyPressed(KEY_V))
+            pasteSearch();
 #ifdef _WIN32
         auto input = TextInput::Take();
         if (!controlKey())
@@ -95,15 +221,8 @@ struct Library {
                         query.erase(query.size() - n);
                         page = 0;
                     }
-                } else if (ch >= 32 && query.size() < 72) {
-                    if (ch != '/') {
-                        int n;
-                        auto p = CodepointToUTF8(ch, &n);
-                        query.append(p, n);
-                    }
-                    typing = true;
-                    page = 0;
-                    ui.keyboard = false;
+                } else {
+                    typeSearch(ch);
                 }
             }
 #else
@@ -115,16 +234,7 @@ struct Library {
                 page = 0;
             }
             for (int ch = GetCharPressed(); ch; ch = GetCharPressed())
-                if (ch >= 32 && query.size() < 72) {
-                    if (ch != '/') {
-                        int n;
-                        auto p = CodepointToUTF8(ch, &n);
-                        query.append(p, n);
-                    }
-                    typing = true;
-                    page = 0;
-                    ui.keyboard = false;
-                }
+                typeSearch(ch);
         }
 #endif
         float sw = w - (small ? 56 : 186);
@@ -239,14 +349,27 @@ struct Library {
             auto e = matches[page * per + i];
             int sub = int(e->subject) + 1;
             float a = x + (i % cols) * (bw + 14), b = start + (i / cols) * (bh + 10);
+            float markX = a + bw - 44, markY = b + 9;
+            auto mark = ui.zone(markX, markY, 34, 34);
             auto state = ui.zone(a, b, bw, bh);
+            if (mark.click)
+                planChanged(plan.Toggle(e->id));
+            bool planned = plan.Contains(e->id);
             rect(a - 1, b - 1, bw + 2, bh + 2, blend(border, Teal, state.heat), 11);
             rect(a, b, bw, bh, WHITE, 10);
             icon(icons[sub], a + 16, b + 14, 24, colors[sub]);
             fit(tr("Grade", "Lớp") + " " + std::to_string(e->grade) + "  •  " + subjects[sub], a + 50, b + 27,
-                17, bw - 62, colors[sub]);
+                17, bw - 101, colors[sub]);
+            if (mark.focused)
+                rect(markX - 2, markY - 2, 38, 38, blue, 9);
+            Color markBg = planned ? C(0xd7e8e7) : paper;
+            rect(markX, markY, 34, 34, blend(markBg, C(0xbde4df), mark.heat), 8);
+            if (planned)
+                icon(Icon::Check, markX + 8, markY + 8, 18, Teal);
+            else
+                text("+", markX + 17, markY + 16, 24, Teal, true, .5);
             fit(title(*e), a + 16, b + bh - 30, 22, bw - 30, ink);
-            if (state.click || (!ui.keyboard && IsKeyPressed(KEY_ENTER) && i == 0))
+            if (state.click || (!ui.accepted && !ui.keyboard && IsKeyPressed(KEY_ENTER) && i == 0))
                 return e;
         }
         if (pages > 1) {

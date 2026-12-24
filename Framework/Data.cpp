@@ -3,6 +3,7 @@
 #include <charconv>
 #include <fstream>
 #include <set>
+#include <sstream>
 #include <stdexcept>
 namespace Lumora {
 static Text Trim(Text s) {
@@ -33,6 +34,84 @@ bool Write(const std::filesystem::path& path, Text data) {
     std::error_code ec;
     std::filesystem::rename(temp, path, ec);
     return !ec;
+}
+// The shipped files use PascalCase IDs. Keep compatibility with simple ASCII C++
+// identifiers from manually compiled modules as the ABI loader also accepts these.
+// Limit missing entries to a practical filename component length before rendering.
+static bool validPlanId(Text id) {
+    if (id.empty() || id.size() > 255 || id == "General")
+        return false;
+    auto initial = [](char ch) {
+        return (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') || ch == '_';
+    };
+    return initial(id.front()) && std::all_of(id.begin(), id.end(), [&](char ch) {
+        return initial(ch) || (ch >= '0' && ch <= '9');
+    });
+}
+LessonPlan::LessonPlan(std::filesystem::path path) : file(std::move(path)) {
+    try {
+        auto contents = Read(file);
+        if (contents.starts_with("\xef\xbb\xbf"))
+            contents.erase(0, 3);
+        std::istringstream data(contents);
+        std::set<String> seen;
+        for (String id; std::getline(data, id);) {
+            if (id.ends_with('\r'))
+                id.pop_back();
+            if (validPlanId(id) && seen.insert(id).second)
+                ids.push_back(std::move(id));
+        }
+    } catch (const std::runtime_error&) {
+    }
+}
+const std::vector<String>& LessonPlan::Ids() const {
+    return ids;
+}
+bool LessonPlan::Contains(Text id) const {
+    return std::find(ids.begin(), ids.end(), id) != ids.end();
+}
+bool LessonPlan::Toggle(Text id) {
+    if (!validPlanId(id))
+        return false;
+    auto next = ids;
+    if (!std::erase(next, id))
+        next.emplace_back(id);
+    return Save(std::move(next));
+}
+bool LessonPlan::Remove(size_t index) {
+    if (index >= ids.size())
+        return false;
+    auto next = ids;
+    next.erase(next.begin() + index);
+    return Save(std::move(next));
+}
+bool LessonPlan::Move(size_t from, size_t to) {
+    if (from >= ids.size() || to >= ids.size())
+        return false;
+    if (from == to)
+        return true;
+    auto next = ids;
+    auto id = std::move(next[from]);
+    next.erase(next.begin() + from);
+    next.insert(next.begin() + to, std::move(id));
+    return Save(std::move(next));
+}
+bool LessonPlan::Save(std::vector<String> next) {
+    // Read rejects oversized files. Don't overwrite an existing plan that we
+    // could not load for that reason; leave its contents intact for recovery.
+    std::error_code ec;
+    auto size = std::filesystem::file_size(file, ec);
+    if (!ec && size > MaxFeed)
+        return false;
+    String data;
+    for (const auto& id : next) {
+        data += id;
+        data += '\n';
+    }
+    if (data.size() > MaxFeed || !Write(file, data))
+        return false;
+    ids = std::move(next);
+    return true;
 }
 String Ini::Get(Text section, Text key, Text fallback) const {
     auto i = sections.find(String(section));

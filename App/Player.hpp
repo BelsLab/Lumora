@@ -1,6 +1,7 @@
 #pragma once
 #include "Math.hpp"
 #include "Modules.hpp"
+#include "SimulationLanguage.hpp"
 #include "Widgets.hpp"
 struct Player final : Lumora::Graphics, Lumora::UI {
     using L = Lumora::Label;
@@ -30,7 +31,7 @@ struct Player final : Lumora::Graphics, Lumora::UI {
         return {float(a.x), float(a.y), float(a.z)};
     }
     string label(L a) {
-        return language.Get(entry.id, a.key, a.fallback);
+        return Lumora::SimulationLabel(language, entry.id, a);
     }
     static string number(double v, T unit, int n) {
         std::ostringstream s;
@@ -104,7 +105,22 @@ struct Player final : Lumora::Graphics, Lumora::UI {
         }
     }
     void Polyline(std::span<const V> p, Tint c, double w) override {
-        for (size_t i = 1; i < p.size(); i++)
+        if (p.size() < 2)
+            return;
+        if (flat) {
+            // Adjacent segments share a vertex. Project each input just once;
+            // keep the same segment order, width, color and raylib primitive.
+            auto previous = project(p.front());
+            auto thickness = float(w * k);
+            auto color = paint(c);
+            for (size_t i = 1; i < p.size(); ++i) {
+                auto current = project(p[i]);
+                DrawLineEx(previous, current, thickness, color);
+                previous = current;
+            }
+            return;
+        }
+        for (size_t i = 1; i < p.size(); ++i)
             Line(p[i - 1], p[i], c, w);
     }
     void Caption(V p, L l, Tint c) override {

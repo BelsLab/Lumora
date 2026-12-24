@@ -163,6 +163,24 @@ struct Instance final : Simulation {
 std::unique_ptr<Simulation> Entry::create() const {
     return std::make_unique<Instance>(*this);
 }
+const Entry* Modules::find(Text id) const {
+    auto match = std::find_if(entries.begin(), entries.end(), [id](const auto& entry) { return entry.id == id; });
+    return match == entries.end() ? nullptr : &*match;
+}
+const Entry* Modules::planLesson(const LessonPlan& plan, Text current, int direction) const {
+    if (direction != -1 && direction != 1)
+        return nullptr;
+    const auto& ids = plan.Ids();
+    auto index = int(std::find(ids.begin(), ids.end(), current) - ids.begin());
+    if (current.empty())
+        index = -1;
+    else if (index == int(ids.size()))
+        return nullptr;
+    for (index += direction; index >= 0 && index < int(ids.size()); index += direction)
+        if (auto entry = find(ids[index]))
+            return entry;
+    return nullptr;
+}
 void Modules::scan(const fs::path& folder) {
     Modules next;
 #ifdef _WIN32
