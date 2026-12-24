@@ -65,6 +65,7 @@ foreach(source IN LISTS lessons)
         message(FATAL_ERROR "Invalid module name: ${id}")
     endif()
     build_module(Lesson_${id} "${source}" "${run}/Modules")
+    list(APPEND lesson_targets Lesson_${id})
     set_target_properties(Lesson_${id} PROPERTIES OUTPUT_NAME "${id}")
     install(TARGETS Lesson_${id} LIBRARY DESTINATION Modules RUNTIME DESTINATION Modules)
 endforeach()
@@ -93,20 +94,39 @@ install(TARGETS Lumora RUNTIME DESTINATION .)
 install(DIRECTORY Resources DESTINATION .)
 install(FILES LICENSE Docs/QuickStart.md DESTINATION .)
 if(BUILD_TESTING)
+    add_library(ProjectionTestSupport INTERFACE)
+    target_include_directories(ProjectionTestSupport INTERFACE App)
+    target_include_directories(ProjectionTestSupport SYSTEM INTERFACE "${root}/include")
+    target_link_libraries(ProjectionTestSupport INTERFACE Threads::Threads)
+    if(WIN32)
+        target_link_libraries(ProjectionTestSupport INTERFACE winmm gdi32 opengl32)
+    else()
+        target_link_libraries(ProjectionTestSupport INTERFACE dl m)
+    endif()
+
     # Compare against the exact bundled raylib, without creating a graphics context.
     add_executable(ProjectionTests Tests/Projection.cpp)
-    target_include_directories(ProjectionTests PRIVATE App)
-    target_include_directories(ProjectionTests SYSTEM PRIVATE "${root}/include")
-    target_link_libraries(ProjectionTests PRIVATE "${raylib_archive}" Threads::Threads)
-    if(WIN32)
-        target_link_libraries(ProjectionTests PRIVATE winmm gdi32 opengl32)
-    else()
-        target_link_libraries(ProjectionTests PRIVATE dl m)
-    endif()
+    target_link_libraries(ProjectionTests PRIVATE "${raylib_archive}" ProjectionTestSupport)
     add_test(NAME ProjectionTests COMMAND ProjectionTests)
 
     build_module(Probe Tests/Probe.cpp "${CMAKE_CURRENT_BINARY_DIR}/Fixtures/$<CONFIG>")
     add_executable(Tests Tests/Main.cpp)
     target_link_libraries(Tests PRIVATE Core)
     add_test(NAME CoreTests COMMAND Tests "$<TARGET_FILE:Probe>" WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
+
+    add_executable(ProjectionDragTests Tests/ProjectionDrag.cpp)
+    target_link_libraries(ProjectionDragTests PRIVATE "${raylib_archive}" Core ProjectionTestSupport)
+    add_dependencies(ProjectionDragTests Probe)
+    add_test(NAME ProjectionDragTests COMMAND ProjectionDragTests "$<TARGET_FILE:Probe>"
+             WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
+    set_tests_properties(ProjectionDragTests PROPERTIES SKIP_RETURN_CODE 77)
+
+    add_executable(ProjectionBenchmark EXCLUDE_FROM_ALL Tools/ProjectionBenchmark.cpp)
+    target_link_libraries(ProjectionBenchmark PRIVATE "${raylib_archive}" Core ProjectionTestSupport)
+    add_custom_target(benchmark-projection
+        COMMAND "$<TARGET_FILE:ProjectionBenchmark>" "${run}/Modules"
+                "${CMAKE_CURRENT_SOURCE_DIR}/Simulations"
+                "${CMAKE_CURRENT_BINARY_DIR}/projection-benchmark-$<CONFIG>.csv"
+        DEPENDS ProjectionBenchmark ${lesson_targets}
+        USES_TERMINAL VERBATIM)
 endif()
