@@ -1108,7 +1108,6 @@ struct Experiment final : Simulation {
     double hour = 12;
     double speed = 1;
 
-    double time = 0;
     bool explain = true;
     void Controls(UI& ui) override {
         ui.Slider(Tr("hour", "Giờ Mặt Trời"), hour, 0, 24, 0.25);
@@ -1118,7 +1117,8 @@ struct Experiment final : Simulation {
             *this = {};
     }
     void Update(double dt) override {
-        time += dt;
+        if (speed > 0)
+            hour = std::fmod(hour + dt * speed, 24.0);
     }
 
     void Draw(Graphics& g) const override {
@@ -1127,7 +1127,7 @@ struct Experiment final : Simulation {
         if (explain)
             g.Caption({0, -2.12}, Tr("Answer", "Nửa hướng về Mặt Trời được chiếu sáng"), Teal);
 
-        double a = (hour + time * speed - 12) * Pi / 12;
+        double a = (hour - 12) * Pi / 12;
         g.Sphere({-3, 0}, .6, Gold);
         Vec3 center{1, 0};
         g.Sphere(center, 1.52, Ink);
