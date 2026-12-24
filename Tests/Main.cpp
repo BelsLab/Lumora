@@ -15,6 +15,26 @@ template <class F> void reject(F action) {
     }
     throw std::runtime_error("Accepted invalid input");
 }
+static void checkLessonPlan(const std::filesystem::path& folder) {
+    auto path = folder / "LessonPlan.txt";
+    LessonPlan plan(path);
+    check(plan.Ids().empty());
+    check(plan.Toggle("DayNight") && plan.Toggle("MoonPhases") && plan.Toggle("MissingModule"));
+    check(plan.Contains("MoonPhases") && !plan.Contains("SolarSystem"));
+    check(plan.Move(2, 0) && plan.Move(1, 2));
+    check((plan.Ids() == std::vector<String>{"MissingModule", "MoonPhases", "DayNight"}));
+    check(LessonPlan(path).Ids() == plan.Ids());
+    check(plan.Toggle("MoonPhases") && plan.Remove(0));
+    check((LessonPlan(path).Ids() == std::vector<String>{"DayNight"}));
+    check(!plan.Toggle("Two\nLines") && !plan.Move(0, 1) && !plan.Remove(1));
+    check(plan.Remove(0) && LessonPlan(path).Ids().empty());
+
+    check(Write(path, "MoonPhases\r\n\r\nDayNight\r\nMoonPhases\r\n"));
+    check((LessonPlan(path).Ids() == std::vector<String>{"MoonPhases", "DayNight"}));
+    LessonPlan unwritable(folder / "MissingFolder" / "LessonPlan.txt");
+    check(!unwritable.Toggle("DayNight") && unwritable.Ids().empty());
+    std::filesystem::remove(path);
+}
 int main(int argc, char** argv) {
     check(argc == 2);
     namespace fs = std::filesystem;
@@ -38,6 +58,7 @@ int main(int argc, char** argv) {
     fs::remove(target);
     catalog.scan(folder);
     check(catalog.entries.empty() && catalog.errors.empty());
+    checkLessonPlan(folder);
     fs::remove(folder);
 
     reject([] { Ini::Parse("[A]\nx=\xf0\x80"); });

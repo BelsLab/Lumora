@@ -3,6 +3,7 @@
 #include <charconv>
 #include <fstream>
 #include <set>
+#include <sstream>
 #include <stdexcept>
 namespace Lumora {
 static Text Trim(Text s) {
@@ -33,6 +34,62 @@ bool Write(const std::filesystem::path& path, Text data) {
     std::error_code ec;
     std::filesystem::rename(temp, path, ec);
     return !ec;
+}
+LessonPlan::LessonPlan(std::filesystem::path path) : file(std::move(path)) {
+    try {
+        std::istringstream data(Read(file));
+        std::set<String> seen;
+        for (String id; std::getline(data, id);) {
+            if (id.ends_with('\r'))
+                id.pop_back();
+            if (!id.empty() && seen.insert(id).second)
+                ids.push_back(std::move(id));
+        }
+    } catch (const std::runtime_error&) {
+    }
+}
+const std::vector<String>& LessonPlan::Ids() const {
+    return ids;
+}
+bool LessonPlan::Contains(Text id) const {
+    return std::find(ids.begin(), ids.end(), id) != ids.end();
+}
+bool LessonPlan::Toggle(Text id) {
+    if (id.empty() || id.find_first_of("\r\n") != Text::npos)
+        return false;
+    auto next = ids;
+    if (!std::erase(next, id))
+        next.emplace_back(id);
+    return Save(std::move(next));
+}
+bool LessonPlan::Remove(size_t index) {
+    if (index >= ids.size())
+        return false;
+    auto next = ids;
+    next.erase(next.begin() + index);
+    return Save(std::move(next));
+}
+bool LessonPlan::Move(size_t from, size_t to) {
+    if (from >= ids.size() || to >= ids.size())
+        return false;
+    if (from == to)
+        return true;
+    auto next = ids;
+    auto id = std::move(next[from]);
+    next.erase(next.begin() + from);
+    next.insert(next.begin() + to, std::move(id));
+    return Save(std::move(next));
+}
+bool LessonPlan::Save(std::vector<String> next) {
+    String data;
+    for (const auto& id : next) {
+        data += id;
+        data += '\n';
+    }
+    if (data.size() > MaxFeed || !Write(file, data))
+        return false;
+    ids = std::move(next);
+    return true;
 }
 String Ini::Get(Text section, Text key, Text fallback) const {
     auto i = sections.find(String(section));

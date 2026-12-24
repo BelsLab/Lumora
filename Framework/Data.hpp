@@ -28,6 +28,20 @@ struct Feed {
 Version ParseVersion(Text s);
 String Read(const std::filesystem::path& path, size_t limit = MaxFeed);
 bool Write(const std::filesystem::path& path, Text data);
+class LessonPlan {
+public:
+    explicit LessonPlan(std::filesystem::path file);
+    const std::vector<String>& Ids() const;
+    bool Contains(Text id) const;
+    bool Toggle(Text id);
+    bool Remove(size_t index);
+    bool Move(size_t from, size_t to);
+
+private:
+    std::filesystem::path file;
+    std::vector<String> ids;
+    bool Save(std::vector<String> next);
+};
 String FetchFeed();
 #ifdef _WIN32
 std::filesystem::path InstallerPath(Text version);
