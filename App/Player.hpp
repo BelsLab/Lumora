@@ -1,4 +1,5 @@
 #pragma once
+#include "Projection.hpp"
 #include "Math.hpp"
 #include "Modules.hpp"
 #include "Widgets.hpp"
@@ -13,6 +14,7 @@ struct Player final : Lumora::Graphics, Lumora::UI {
     float yaw = 0, pitch = 0, zoom = 1;
     double accumulator = 0;
     Camera3D cam{};
+    ScreenProjection projection;
     string drag;
     int row = 0, first = 0, rows = 0;
     struct Note {
@@ -46,9 +48,10 @@ struct Player final : Lumora::Graphics, Lumora::UI {
                {0, 1, 0},
                h,
                CAMERA_ORTHOGRAPHIC};
+        projection.reset(cam, int(W * k), int(H * k));
     }
     Vector2 project(V v) const {
-        return GetWorldToScreenEx(vec(v), cam, int(W * k), int(H * k));
+        return projection.project(vec(v));
     }
     void Line(V a, V b, Tint c, double pixels) override {
         if (flat)
@@ -58,8 +61,8 @@ struct Player final : Lumora::Graphics, Lumora::UI {
                            pixels * k * cam.fovy / (H * k) / 2, 8, paint(c));
     }
     void Arrow(V a, V b, Tint c) override {
-        auto p = project(a), q = project(b);
         if (flat) {
+            auto p = project(a), q = project(b);
             float angle = atan2f(q.y - p.y, q.x - p.x);
             DrawLineEx(p, q, 3 * k, paint(c));
             DrawPoly({q.x - 9 * k * cosf(angle), q.y - 9 * k * sinf(angle)}, 3, 10 * k, angle * RAD2DEG,
@@ -186,8 +189,7 @@ struct Player final : Lumora::Graphics, Lumora::UI {
         p.y = std::clamp(ray.position.y + dist * ray.direction.y, low.y, high.y);
         return true;
     }
-    void render() {
-        camera();
+    void drawScene() {
         notes.clear();
         if (!flat)
             BeginMode3D(cam);
@@ -202,6 +204,10 @@ struct Player final : Lumora::Graphics, Lumora::UI {
             EndMode3D();
         for (auto& n : notes)
             MathText::Rich(n.label, n.p.x / k, n.p.y / k, 24, n.color, .5f);
+    }
+    void render() {
+        camera(); // Video export uses its own viewport.
+        drawScene();
     }
     void frame() {
         if (!IsMouseButtonDown(0))
@@ -233,7 +239,7 @@ struct Player final : Lumora::Graphics, Lumora::UI {
         }
         BeginScissorMode(0, int(86 * k), GetScreenWidth(), int((H - 198) * k));
         try {
-            render();
+            drawScene();
         } catch (...) {
             EndScissorMode();
             throw;

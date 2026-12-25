@@ -19,6 +19,8 @@ cmake --install Build --config Release --prefix Dist
 
 Dùng Visual Studio 2022 x64, MinGW-w64 hoặc GCC trên Linux. Chạy từ Dist. Giữ Resources cạnh executable. Trên Linux cần bộ thư viện desktop X11 và OpenGL tương thích raylib. Xem [hướng dẫn dùng](Docs/QuickStart.md).
 
+Xem [cách tái lập benchmark renderer và kiểm tra kéo thả](Docs/RendererBenchmark.md).
+
 ## Thêm một bài
 
 Tạo một file PascalCase trong Simulations. Mỗi file tạo một DLL hoặc SO riêng. Chép vào Modules và nhấn F5 trong Thư viện. Xem [hợp đồng API](Docs/Framework.md), [header](Framework/Lumora.hpp) và [thiết kế giao diện](Docs/Interface.md). Lệnh Lumora --catalog kiểm tra nạp module mà không mở giao diện.
